@@ -1,0 +1,31 @@
+export interface SavedWord {
+  readonly word: string
+  readonly meaning: string
+  readonly line: string
+  readonly song: string
+}
+
+export interface WordAnchor {
+  readonly x: number
+  readonly y: number
+}
+
+export interface ActiveWordLookup {
+  readonly word: string
+  readonly line: string
+  readonly song: string
+  readonly anchor: WordAnchor
+  readonly pausedSong: boolean
+  readonly meaning: string | null
+  readonly error: string | null
+  readonly isLoading: boolean
+}
+
+const ELISION = /^(?:l|d|j|m|t|s|c|n|qu)['’]/
+const EDGES = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu
+
+/** The dictionary word in a piece of a lyric line: "L'été," becomes "été". */
+export function cleanWord(token: string): string {
+  return token.toLowerCase().replace(EDGES, '').replace(ELISION, '')
+}
+

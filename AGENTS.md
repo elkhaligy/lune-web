@@ -1,0 +1,23 @@
+# Lune Web
+
+Standalone web companion for Lune: synced Spotify lyrics with English translations, French word lookup, saved words, and Spotify playlist browsing.
+
+`CLAUDE.md` symlinks to this file.
+
+## Layout
+
+- `web/` — React + TypeScript + Vite frontend with strict layered Zustand BLoC architecture. Read [`web/AGENTS.md`](web/AGENTS.md) and [`web/ARCHITECTURE.md`](web/ARCHITECTURE.md) before changing frontend code.
+- `backend/` — Placeholder for the upcoming lightweight backend (Spotify token storage, saved words sync, preferences).
+- `docs/design/motion.md` — Shared Lune motion principles.
+
+## Rules
+
+- Keep `web/` and `backend/` strictly layered and testable.
+- Never commit real song lyrics, personal details, Spotify tokens/keys, or `.env` files.
+- Use Conventional Commits (max 72 characters).
+
+## Verification
+
+```bash
+cd web && npm run lint && npm test && npm run build
+```

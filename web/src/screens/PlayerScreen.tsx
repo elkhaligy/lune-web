@@ -1,0 +1,602 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ListMusic } from 'lucide-react'
+import { useStore } from 'zustand'
+import { authBloc } from '@/blocs/authBloc'
+import { lyricsBloc } from '@/blocs/lyricsBloc'
+import { playbackBloc } from '@/blocs/playbackBloc'
+import { playlistsBloc } from '@/blocs/playlistsBloc'
+import { wordsBloc } from '@/blocs/wordsBloc'
+import { CoverArt } from '@/components/CoverArt'
+import { EclipseMark } from '@/components/BrandMark'
+import { LineControls } from '@/components/LineControls'
+import { LiquidBackground } from '@/components/LiquidBackground'
+import { LyricsPanel } from '@/components/LyricsPanel'
+import { MobileBottomDock } from '@/components/MobileBottomDock'
+import { MobileCoverModal } from '@/components/MobileCoverModal'
+import { MobileVinylHeader } from '@/components/MobileVinylHeader'
+import { MyWordsWall } from '@/components/MyWordsWall'
+import { centerOfButton, type OverlayOrigin } from '@/components/panelGradient'
+import { PlaylistsWall } from '@/components/PlaylistsWall'
+import { SeekBar } from '@/components/SeekBar'
+import { SongControls } from '@/components/SongControls'
+import { TopBar } from '@/components/TopBar'
+import { WordCard } from '@/components/WordCard'
+import type { AuthMode } from '@/models/auth'
+import type { PlaylistSummary, PlaylistTrack } from '@/models/playlist'
+import type { CoverPalette, Track } from '@/models/track'
+import { cleanWord, type WordAnchor } from '@/models/word'
+
+/**
+ * Isolated Type 3 slice for the progress bar so 10fps `positionSeconds` ticks
+ * only re-render `SeekBar` and never the rest of `PlayerScreen`.
+ */
+function PlaybackSeekSection() {
+  const positionSeconds = useStore(playbackBloc, (state) => state.screenData.positionSeconds)
+  const durationSeconds = useStore(playbackBloc, (state) => state.screenData.durationSeconds)
+  const seek = useStore(playbackBloc, (state) => state.seek)
+
+  const handleSeek = useCallback((seconds: number) => void seek(seconds), [seek])
+
+  return (
+    <SeekBar
+      positionSeconds={positionSeconds}
+      durationSeconds={durationSeconds}
+      onSeek={handleSeek}
+    />
+  )
+}
+
+/**
+ * Isolated Type 3 slice for the Rising Vinyl Moon mobile header so 10fps
+ * `positionSeconds` arc updates never re-render the rest of `PlayerScreen`.
+ */
+function MobileVinylHeaderSection({
+  track,
+  mode,
+  isPlaying,
+  savedWordsCount,
+  reducedMotion,
+  onOpenCover,
+  onOpenPlaylists,
+  onOpenWords,
+  onDisconnect,
+}: {
+  track: Track
+  mode: AuthMode | null
+  isPlaying: boolean
+  savedWordsCount: number
+  reducedMotion: boolean
+  onOpenCover: () => void
+  onOpenPlaylists: (origin: OverlayOrigin) => void
+  onOpenWords: (origin: OverlayOrigin) => void
+  onDisconnect: () => void
+}) {
+  const positionSeconds = useStore(playbackBloc, (state) => state.screenData.positionSeconds)
+  const durationSeconds = useStore(playbackBloc, (state) => state.screenData.durationSeconds)
+  const seek = useStore(playbackBloc, (state) => state.seek)
+
+  const handleSeek = useCallback((seconds: number) => void seek(seconds), [seek])
+
+  return (
+    <MobileVinylHeader
+      track={track}
+      mode={mode}
+      isPlaying={isPlaying}
+      positionSeconds={positionSeconds}
+      durationSeconds={durationSeconds}
+      savedWordsCount={savedWordsCount}
+      reducedMotion={reducedMotion}
+      onSeek={handleSeek}
+      onOpenCover={onOpenCover}
+      onOpenPlaylists={onOpenPlaylists}
+      onOpenWords={onOpenWords}
+      onDisconnect={onDisconnect}
+    />
+  )
+}
+
+/**
+ * Isolated Type 3 slice for the floating Playlists overlay so browsing,
+ * filtering, and paginating playlists never re-renders the main lyrics player.
+ */
+function PlaylistsOverlaySection({
+  palette,
+  origin,
+  reducedMotion,
+  onReconnect,
+}: {
+  palette: CoverPalette
+  origin: OverlayOrigin | null
+  reducedMotion: boolean
+  onReconnect: () => void
+}) {
+  const screenData = useStore(playlistsBloc, (state) => state.screenData)
+  const uiState = useStore(playlistsBloc, (state) => state.uiState)
+  const closeDrawer = useStore(playlistsBloc, (state) => state.closeDrawer)
+  const refreshPlaylists = useStore(playlistsBloc, (state) => state.refreshPlaylists)
+  const loadMorePlaylists = useStore(playlistsBloc, (state) => state.loadMorePlaylists)
+  const selectPlaylist = useStore(playlistsBloc, (state) => state.selectPlaylist)
+  const backToPlaylists = useStore(playlistsBloc, (state) => state.backToPlaylists)
+  const loadMoreTracks = useStore(playlistsBloc, (state) => state.loadMoreTracks)
+  const setFilterQuery = useStore(playlistsBloc, (state) => state.setFilterQuery)
+  const playPlaylist = useStore(playlistsBloc, (state) => state.playPlaylist)
+  const playTrack = useStore(playlistsBloc, (state) => state.playTrack)
+  const playSelectedPlaylist = useStore(playlistsBloc, (state) => state.playSelectedPlaylist)
+
+  const handleRefresh = useCallback(() => void refreshPlaylists(), [refreshPlaylists])
+  const handleLoadMorePlaylists = useCallback(() => void loadMorePlaylists(), [loadMorePlaylists])
+  const handleSelectPlaylist = useCallback(
+    (playlist: PlaylistSummary) => void selectPlaylist(playlist),
+    [selectPlaylist],
+  )
+  const handleLoadMoreTracks = useCallback(() => void loadMoreTracks(), [loadMoreTracks])
+  const handlePlayPlaylist = useCallback(
+    (playlist: PlaylistSummary) => void playPlaylist(playlist),
+    [playPlaylist],
+  )
+  const handlePlayTrack = useCallback((item: PlaylistTrack) => void playTrack(item), [playTrack])
+  const handlePlaySelectedPlaylist = useCallback(
+    () => void playSelectedPlaylist(),
+    [playSelectedPlaylist],
+  )
+
+  return (
+    <PlaylistsWall
+      isOpen={uiState.isOpen}
+      status={uiState.status}
+      error={uiState.error}
+      playlists={screenData.playlists}
+      hasMorePlaylists={screenData.nextPlaylistsOffset !== null}
+      isLoadingMorePlaylists={uiState.isLoadingMorePlaylists}
+      selectedPlaylist={screenData.selectedPlaylist}
+      tracksStatus={uiState.tracksStatus}
+      tracksError={uiState.tracksError}
+      tracks={screenData.tracks}
+      hasMoreTracks={screenData.nextTracksOffset !== null}
+      isLoadingMoreTracks={uiState.isLoadingMoreTracks}
+      filterQuery={uiState.filterQuery}
+      activeTrackId={screenData.activeTrackId}
+      playingUri={uiState.playingUri}
+      playError={uiState.playError}
+      palette={palette}
+      origin={origin}
+      reducedMotion={reducedMotion}
+      onClose={closeDrawer}
+      onRefresh={handleRefresh}
+      onLoadMorePlaylists={handleLoadMorePlaylists}
+      onSelectPlaylist={handleSelectPlaylist}
+      onBackToPlaylists={backToPlaylists}
+      onLoadMoreTracks={handleLoadMoreTracks}
+      onFilterChange={setFilterQuery}
+      onPlayPlaylist={handlePlayPlaylist}
+      onPlayTrack={handlePlayTrack}
+      onPlaySelectedPlaylist={handlePlaySelectedPlaylist}
+      onReconnect={onReconnect}
+    />
+  )
+}
+
+/**
+ * Isolated Type 3 slice for the equal-height Liquid Glass Split bottom dock.
+ */
+function MobileDockSection({
+  isPlaying,
+  sweepCount,
+  sweepDirection,
+  reducedMotion,
+  onPrevious,
+  onTogglePlay,
+  onNext,
+}: {
+  isPlaying: boolean
+  sweepCount: number
+  sweepDirection: -1 | 1
+  reducedMotion: boolean
+  onPrevious: () => void
+  onTogglePlay: () => void
+  onNext: () => void
+}) {
+  const isLooping = useStore(lyricsBloc, (state) => state.screenData.loopedLineIndex !== null)
+  const isTimed = useStore(lyricsBloc, (state) => Boolean(state.screenData.lyrics?.isTimed))
+  const showTranslation = useStore(lyricsBloc, (state) => state.uiState.showTranslation)
+  const toggleLoop = useStore(lyricsBloc, (state) => state.toggleLoop)
+  const toggleTranslation = useStore(lyricsBloc, (state) => state.toggleTranslation)
+
+  return (
+    <MobileBottomDock
+      isPlaying={isPlaying}
+      sweepCount={sweepCount}
+      sweepDirection={sweepDirection}
+      isLooping={isLooping}
+      showTranslation={showTranslation}
+      isTimed={isTimed}
+      reducedMotion={reducedMotion}
+      onPrevious={onPrevious}
+      onTogglePlay={onTogglePlay}
+      onNext={onNext}
+      onToggleLoop={toggleLoop}
+      onToggleTranslation={toggleTranslation}
+    />
+  )
+}
+
+/**
+ * Isolated Type 3 slice for desktop LineControls below SongControls so
+ * line-loop / translation toggles never re-render the rest of the player column.
+ */
+function DesktopLineControlsSection() {
+  const isLooping = useStore(lyricsBloc, (state) => state.screenData.loopedLineIndex !== null)
+  const isTimed = useStore(lyricsBloc, (state) => Boolean(state.screenData.lyrics?.isTimed))
+  const hasLyrics = useStore(lyricsBloc, (state) => Boolean(state.screenData.lyrics))
+  const showTranslation = useStore(lyricsBloc, (state) => state.uiState.showTranslation)
+  const stepLine = useStore(lyricsBloc, (state) => state.stepLine)
+  const toggleLoop = useStore(lyricsBloc, (state) => state.toggleLoop)
+  const toggleTranslation = useStore(lyricsBloc, (state) => state.toggleTranslation)
+
+  const handlePreviousLine = useCallback(() => stepLine(-1), [stepLine])
+  const handleNextLine = useCallback(() => stepLine(1), [stepLine])
+
+  if (!hasLyrics) return null
+
+  return (
+    <LineControls
+      isTimed={isTimed}
+      isLooping={isLooping}
+      showTranslation={showTranslation}
+      onPreviousLine={handlePreviousLine}
+      onNextLine={handleNextLine}
+      onToggleLoop={toggleLoop}
+      onToggleTranslation={toggleTranslation}
+    />
+  )
+}
+
+/**
+ * Isolated Type 3 slice for the lyrics panel so 60fps `sungShare` ticks
+ * stay inside `LyricsPanel` (where `memo`ized rows repaint only the active line).
+ */
+function LyricsSection({
+  savedWordSet,
+  reducedMotion,
+}: {
+  savedWordSet: ReadonlySet<string>
+  reducedMotion: boolean
+}) {
+  const trackId = useStore(lyricsBloc, (state) => state.screenData.trackId)
+  const lyrics = useStore(lyricsBloc, (state) => state.screenData.lyrics)
+  const singing = useStore(lyricsBloc, (state) => state.screenData.singing)
+  const isWordTimed = useStore(lyricsBloc, (state) => state.screenData.isWordTimed)
+  const loopedLineIndex = useStore(lyricsBloc, (state) => state.screenData.loopedLineIndex)
+  const uiState = useStore(lyricsBloc, (state) => state.uiState)
+  const selectLine = useStore(lyricsBloc, (state) => state.selectLine)
+  const setManualScrolling = useStore(lyricsBloc, (state) => state.setManualScrolling)
+  const retryLyrics = useStore(lyricsBloc, (state) => state.retryLyrics)
+  const retryTranslation = useStore(lyricsBloc, (state) => state.retryTranslation)
+  const lookUpWord = useStore(wordsBloc, (state) => state.lookUpWord)
+
+  const handleRetryLyrics = useCallback(() => void retryLyrics(), [retryLyrics])
+  const handleRetryTranslation = useCallback(() => void retryTranslation(), [retryTranslation])
+  const handleWordTap = useCallback(
+    (token: string, line: string, anchor: WordAnchor, pausesSong: boolean) =>
+      void lookUpWord(token, line, anchor, pausesSong),
+    [lookUpWord],
+  )
+
+  return (
+    <LyricsPanel
+      trackKey={trackId ?? ''}
+      status={uiState.status}
+      error={uiState.error}
+      lyrics={lyrics}
+      singing={singing}
+      isWordTimed={isWordTimed}
+      isTranslating={uiState.isTranslating}
+      translationError={uiState.translationError}
+      showTranslation={uiState.showTranslation}
+      loopedLineIndex={loopedLineIndex}
+      isManualScrolling={uiState.isManualScrolling}
+      reducedMotion={reducedMotion}
+      savedWordSet={savedWordSet}
+      cleanWordToken={cleanWord}
+      onSelectLine={selectLine}
+      onManualScrollChange={setManualScrolling}
+      onRetryLyrics={handleRetryLyrics}
+      onRetryTranslation={handleRetryTranslation}
+      onWordTap={handleWordTap}
+    />
+  )
+}
+
+/**
+ * Type 1 main screen: emits user events to blocs and draws the state they emit.
+ * Desktop (`lg:`) shows the classic 2-column cover + lyrics split; mobile (`< lg`)
+ * shows the Rising Vinyl Moon header + hero lyrics + equal-height Liquid Glass Split dock.
+ */
+export function PlayerScreen() {
+  const mode = useStore(authBloc, (state) => state.screenData.mode)
+  const disconnect = useStore(authBloc, (state) => state.disconnect)
+
+  const activeTrack = useStore(playbackBloc, (state) => state.screenData.track)
+  const isPlaying = useStore(playbackBloc, (state) => state.screenData.isPlaying)
+  const volume = useStore(playbackBloc, (state) => state.screenData.volume)
+  const palette = useStore(playbackBloc, (state) => state.screenData.palette)
+  const sweepCount = useStore(playbackBloc, (state) => state.screenData.sweepCount)
+  const sweepDirection = useStore(playbackBloc, (state) => state.screenData.sweepDirection)
+  const playbackStatus = useStore(playbackBloc, (state) => state.uiState.status)
+  const playbackError = useStore(playbackBloc, (state) => state.uiState.error)
+  const playbackNotice = useStore(playbackBloc, (state) => state.uiState.notice)
+  const showVolumeRing = useStore(playbackBloc, (state) => state.uiState.showVolumeRing)
+  const reducedMotion = useStore(playbackBloc, (state) => state.uiState.reducedMotion)
+  const togglePlayback = useStore(playbackBloc, (state) => state.togglePlayback)
+  const skipPrevious = useStore(playbackBloc, (state) => state.skipPrevious)
+  const skipNext = useStore(playbackBloc, (state) => state.skipNext)
+  const changeVolume = useStore(playbackBloc, (state) => state.changeVolume)
+
+  const savedWords = useStore(wordsBloc, (state) => state.screenData.savedWords)
+  const activeLookup = useStore(wordsBloc, (state) => state.screenData.activeLookup)
+  const wordsStatus = useStore(wordsBloc, (state) => state.uiState.status)
+  const exportNotice = useStore(wordsBloc, (state) => state.uiState.exportNotice)
+  const openWall = useStore(wordsBloc, (state) => state.openWall)
+  const closeWall = useStore(wordsBloc, (state) => state.closeWall)
+  const toggleSaveActiveWord = useStore(wordsBloc, (state) => state.toggleSaveActiveWord)
+  const closeLookup = useStore(wordsBloc, (state) => state.closeLookup)
+  const forgetWord = useStore(wordsBloc, (state) => state.forgetWord)
+  const exportWords = useStore(wordsBloc, (state) => state.exportWords)
+
+  const isPlaylistsOpen = useStore(playlistsBloc, (state) => state.uiState.isOpen)
+  const openPlaylists = useStore(playlistsBloc, (state) => state.openDrawer)
+
+  const [isMobileCoverOpen, setIsMobileCoverOpen] = useState(false)
+  const [playlistsOrigin, setPlaylistsOrigin] = useState<OverlayOrigin | null>(null)
+  const [wordsOrigin, setWordsOrigin] = useState<OverlayOrigin | null>(null)
+
+  useEffect(() => {
+    if (!mode) return
+    lyricsBloc.getState().open()
+    playbackBloc.getState().open(mode)
+    playlistsBloc.getState().open(mode)
+    return () => {
+      lyricsBloc.getState().close()
+      playbackBloc.getState().close()
+      playlistsBloc.getState().close()
+    }
+  }, [mode])
+
+  const savedWordSet = useMemo(
+    () => new Set(savedWords.map((entry) => entry.word)),
+    [savedWords],
+  )
+
+  const handleVolumeChange = useCallback((delta: number) => void changeVolume(delta), [changeVolume])
+  const handlePrevious = useCallback(() => void skipPrevious(), [skipPrevious])
+  const handleTogglePlay = useCallback(() => void togglePlayback(), [togglePlayback])
+  const handleNext = useCallback(() => void skipNext(), [skipNext])
+  const handleOpenCover = useCallback(() => setIsMobileCoverOpen(true), [])
+  const handleCloseCover = useCallback(() => setIsMobileCoverOpen(false), [])
+  const handleOpenPlaylists = useCallback(
+    (origin: OverlayOrigin) => {
+      setPlaylistsOrigin(origin)
+      void openPlaylists()
+    },
+    [openPlaylists],
+  )
+  const handleOpenWords = useCallback(
+    (origin: OverlayOrigin) => {
+      setWordsOrigin(origin)
+      openWall()
+    },
+    [openWall],
+  )
+
+  const modalSeekSlot = useMemo(() => <PlaybackSeekSection />, [])
+
+  const isLookupSaved = activeLookup ? savedWordSet.has(activeLookup.word) : false
+  const isWallOpen = wordsStatus === 'wallOpen'
+  const isOverlayOpen = isWallOpen || isPlaylistsOpen
+  const isReady = playbackStatus === 'ready' && activeTrack !== null
+
+  return (
+    <div className="relative flex h-full w-full flex-col overflow-hidden">
+      <LiquidBackground palette={palette} reducedMotion={reducedMotion} />
+
+      <TopBar
+        mode={mode}
+        savedWordsCount={savedWords.length}
+        trackKey={activeTrack?.id ?? ''}
+        hideOnMobile={isReady}
+        reducedMotion={reducedMotion}
+        onOpenPlaylists={handleOpenPlaylists}
+        onOpenWords={handleOpenWords}
+        onDisconnect={disconnect}
+      />
+
+      {isReady && (
+        <MobileVinylHeaderSection
+          track={activeTrack}
+          mode={mode}
+          isPlaying={isPlaying}
+          savedWordsCount={savedWords.length}
+          reducedMotion={reducedMotion}
+          onOpenCover={handleOpenCover}
+          onOpenPlaylists={handleOpenPlaylists}
+          onOpenWords={handleOpenWords}
+          onDisconnect={disconnect}
+        />
+      )}
+
+      {playbackNotice && (
+        <div className="pointer-events-none fixed top-16 inset-x-0 z-30 flex justify-center px-4">
+          <div className="pointer-events-auto rounded-full bg-[#1A1028]/90 px-4 py-2 text-xs font-medium text-white shadow-lg ring-1 ring-white/15 backdrop-blur-md">
+            {playbackNotice}
+          </div>
+        </div>
+      )}
+
+      <div
+        className="lune-animated relative z-10 flex min-h-0 flex-1 flex-col"
+        style={{
+          filter: isOverlayOpen ? 'blur(8px)' : 'none',
+          opacity: isOverlayOpen ? 0.35 : 1,
+          transition: reducedMotion
+            ? 'none'
+            : 'filter 450ms cubic-bezier(0.2, 0.9, 0.2, 1), opacity 450ms cubic-bezier(0.2, 0.9, 0.2, 1)',
+        }}
+      >
+        <main className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col lg:flex-row lg:items-center lg:gap-12 lg:px-10 lg:pb-6">
+          {playbackStatus === 'noDevice' || playbackStatus === 'idle' ? (
+            <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
+              <EclipseMark size={56} reducedMotion={reducedMotion} />
+              <h2 className="font-display mt-5 text-2xl text-white sm:text-3xl">
+                {playbackStatus === 'idle'
+                  ? 'Connecting to Spotify…'
+                  : 'Nothing playing on Spotify'}
+              </h2>
+              <p className="mt-2 max-w-md text-sm leading-relaxed text-white/65">
+                Open Spotify on any device — desktop, phone, or browser — and play a song. Lune
+                will pick it up automatically.
+              </p>
+              {playbackStatus === 'noDevice' && (
+                <button
+                  type="button"
+                  onClick={(event) => handleOpenPlaylists(centerOfButton(event))}
+                  className="mt-6 inline-flex cursor-pointer items-center gap-2 rounded-full bg-white/14 px-5 py-2.5 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/22"
+                >
+                  <ListMusic className="h-4 w-4" />
+                  Browse your playlists
+                </button>
+              )}
+            </div>
+          ) : playbackStatus === 'error' ? (
+            <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
+              <h2 className="font-display text-2xl text-white">Spotify connection issue</h2>
+              <p className="mt-2 max-w-md text-sm text-white/70">{playbackError}</p>
+              <button
+                type="button"
+                onClick={disconnect}
+                className="mt-6 cursor-pointer rounded-full bg-white px-5 py-2.5 text-sm font-bold text-[#1A1030] transition-transform hover:scale-105"
+              >
+                Reconnect Spotify
+              </button>
+            </div>
+          ) : playbackStatus === 'advertisement' ? (
+            <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
+              <h2 className="font-display text-2xl text-white/85">Advertisement playing</h2>
+              <p className="mt-2 text-sm text-white/60">
+                Lyrics will return as soon as the music resumes.
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* Desktop left column (hidden on mobile) */}
+              <section className="hidden shrink-0 flex-col items-center justify-center gap-5 lg:flex lg:w-[380px]">
+                <CoverArt
+                  coverUrl={activeTrack?.coverUrl ?? ''}
+                  trackKey={activeTrack?.id ?? ''}
+                  title={activeTrack?.title ?? ''}
+                  isPlaying={isPlaying}
+                  volume={volume}
+                  showVolumeRing={showVolumeRing}
+                  reducedMotion={reducedMotion}
+                  onVolumeChange={handleVolumeChange}
+                />
+
+                <div
+                  key={activeTrack?.id ?? ''}
+                  className="lune-animated w-full max-w-[340px] text-left"
+                  style={{
+                    animation: reducedMotion
+                      ? 'none'
+                      : 'lune-song-text-in 400ms cubic-bezier(0.2, 0.9, 0.2, 1)',
+                  }}
+                >
+                  <h1 className="font-display truncate text-2xl text-white">
+                    {activeTrack?.title}
+                  </h1>
+                  <p className="mt-0.5 truncate text-sm font-medium text-white/65">
+                    {activeTrack?.artist}
+                  </p>
+                </div>
+
+                <PlaybackSeekSection />
+
+                <SongControls
+                  isPlaying={isPlaying}
+                  sweepCount={sweepCount}
+                  sweepDirection={sweepDirection}
+                  reducedMotion={reducedMotion}
+                  onPrevious={handlePrevious}
+                  onTogglePlay={handleTogglePlay}
+                  onNext={handleNext}
+                />
+
+                <DesktopLineControlsSection />
+              </section>
+
+              {/* Hero lyrics stage */}
+              <section className="min-h-0 flex-1 self-stretch">
+                <LyricsSection savedWordSet={savedWordSet} reducedMotion={reducedMotion} />
+              </section>
+            </>
+          )}
+        </main>
+
+        {/* Mobile equal-height Liquid Glass Split bottom dock */}
+        {isReady && (
+          <MobileDockSection
+            isPlaying={isPlaying}
+            sweepCount={sweepCount}
+            sweepDirection={sweepDirection}
+            reducedMotion={reducedMotion}
+            onPrevious={handlePrevious}
+            onTogglePlay={handleTogglePlay}
+            onNext={handleNext}
+          />
+        )}
+      </div>
+
+      {isReady && (
+        <MobileCoverModal
+          isOpen={isMobileCoverOpen}
+          track={activeTrack}
+          isPlaying={isPlaying}
+          volume={volume}
+          showVolumeRing={showVolumeRing}
+          reducedMotion={reducedMotion}
+          seekSlot={modalSeekSlot}
+          onVolumeChange={handleVolumeChange}
+          onClose={handleCloseCover}
+        />
+      )}
+
+      {activeLookup && (
+        <WordCard
+          lookup={activeLookup}
+          isSaved={isLookupSaved}
+          savedCount={savedWords.length}
+          palette={palette}
+          onToggleSave={toggleSaveActiveWord}
+          onClose={closeLookup}
+        />
+      )}
+
+      <MyWordsWall
+        isOpen={isWallOpen}
+        words={savedWords}
+        exportNotice={exportNotice}
+        palette={palette}
+        origin={wordsOrigin}
+        reducedMotion={reducedMotion}
+        onForgetWord={forgetWord}
+        onExport={exportWords}
+        onClose={closeWall}
+      />
+
+      <PlaylistsOverlaySection
+        palette={palette}
+        origin={playlistsOrigin}
+        reducedMotion={reducedMotion}
+        onReconnect={disconnect}
+      />
+    </div>
+  )
+}

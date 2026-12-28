@@ -1,0 +1,33 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": ["node_modules", "dist"],
+  "plugins": ["react", "typescript", "oxc"],
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/only-export-components": ["warn", { "allowConstantExport": true }],
+    "no-restricted-globals": [
+      "error",
+      "window",
+      "document",
+      "location",
+      "history",
+      "navigator",
+      "screen",
+      "localStorage",
+      "sessionStorage",
+      "fetch",
+      "matchMedia",
+      "getComputedStyle",
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+      "addEventListener",
+      "removeEventListener"
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/devices/**", "src/api/**", "src/storage/**", "src/main.tsx"],
+      "rules": { "no-restricted-globals": "off" }
+    }
+  ]
+}
