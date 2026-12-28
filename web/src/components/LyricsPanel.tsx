@@ -408,7 +408,7 @@ export function LyricsPanel({
         {/* Top & bottom room matching Flutter's 35%/55% so even the first & last lines wave */}
         <div
           key={trackKey}
-          className="lune-animated flex flex-col pt-[32vh] pb-[52vh] lg:pt-[35vh] lg:pb-[55vh]"
+          className="lune-animated flex flex-col pt-[36vh] pb-[52vh] lg:pt-[35vh] lg:pb-[55vh]"
           style={{
             animation: reducedMotion
               ? 'none'

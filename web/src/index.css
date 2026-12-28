@@ -230,6 +230,16 @@
   }
 }
 
+@keyframes lune-orbit-spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes lune-caption-breath {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.92; }
+}
+
 /* Mobile bottom-sheet WordCard -> Desktop word-anchored floating card */
 .lune-word-card {
   left: 16px;

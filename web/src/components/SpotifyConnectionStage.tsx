@@ -1,0 +1,100 @@
+import { memo } from 'react'
+import { ListMusic } from 'lucide-react'
+import { EclipseMark } from '@/components/BrandMark'
+import { centerOfButton, type OverlayOrigin } from '@/components/panelGradient'
+
+interface SpotifyConnectionStageProps {
+  status: 'idle' | 'noDevice'
+  reducedMotion: boolean
+  onOpenPlaylists: (origin: OverlayOrigin) => void
+}
+
+/**
+ * Serene orbiting lunar eclipse stage for initial Spotify connection (`idle`)
+ * and connected-but-quiet state (`noDevice`). Delays its entrance by 160ms
+ * when connecting so fast refreshes never flash a loader.
+ */
+export const SpotifyConnectionStage = memo(function SpotifyConnectionStage({
+  status,
+  reducedMotion,
+  onOpenPlaylists,
+}: SpotifyConnectionStageProps) {
+  const isConnecting = status === 'idle'
+
+  return (
+    <div
+      key={status}
+      className="lune-animated flex flex-1 flex-col items-center justify-center px-6 text-center select-none"
+      style={{
+        animation: reducedMotion
+          ? 'none'
+          : isConnecting
+            ? 'lune-lyrics-in 460ms cubic-bezier(0.2, 0.9, 0.2, 1) 160ms both'
+            : 'lune-word-fade-in 380ms cubic-bezier(0.2, 0.9, 0.2, 1) both',
+      }}
+    >
+      {/* Orbiting lunar eclipse centerpiece */}
+      <div className="relative flex h-32 w-32 items-center justify-center">
+        {/* Soft ambient moonlight aura */}
+        <div
+          aria-hidden="true"
+          className="lune-animated absolute h-28 w-28 rounded-full bg-white/[0.08] blur-2xl"
+          style={{
+            animation: reducedMotion ? 'none' : 'lune-caption-breath 3.2s ease-in-out infinite',
+          }}
+        />
+
+        {/* Inner hairline ring */}
+        <div
+          aria-hidden="true"
+          className="absolute h-20 w-20 rounded-full border border-white/[0.08]"
+        />
+
+        {/* Outer orbital ring with luminous gliding satellite dot while connecting */}
+        <div
+          aria-hidden="true"
+          className="lune-animated absolute h-28 w-28 rounded-full border border-white/[0.11]"
+          style={{
+            animation:
+              reducedMotion || !isConnecting ? 'none' : 'lune-orbit-spin 3.4s linear infinite',
+          }}
+        >
+          {isConnecting && (
+            <span className="absolute -top-[3px] left-1/2 h-[6px] w-[6px] -translate-x-1/2 rounded-full bg-white shadow-[0_0_12px_rgba(255,255,255,0.95)]" />
+          )}
+        </div>
+
+        {/* Center lunar crescent */}
+        <EclipseMark size={44} reducedMotion={reducedMotion} />
+      </div>
+
+      {isConnecting ? (
+        <p
+          className="lune-animated mt-6 text-[13.5px] font-medium tracking-[0.04em] text-white/55"
+          style={{
+            animation: reducedMotion ? 'none' : 'lune-caption-breath 2.2s ease-in-out infinite',
+          }}
+        >
+          Listening for Spotify
+        </p>
+      ) : (
+        <>
+          <h2 className="font-display mt-5 text-2xl text-white/95 sm:text-[28px]">
+            Nothing playing yet
+          </h2>
+          <p className="mt-2 max-w-sm text-sm leading-relaxed text-white/55">
+            Start a song on Spotify, or pick a playlist right here.
+          </p>
+          <button
+            type="button"
+            onClick={(event) => onOpenPlaylists(centerOfButton(event))}
+            className="mt-6 inline-flex h-11 cursor-pointer items-center gap-2 rounded-full bg-white px-5 text-sm font-bold text-[#1A1030] shadow-[0_10px_28px_rgba(0,0,0,0.35)] transition-transform duration-150 hover:scale-[1.02] hover:bg-white/92 active:scale-[0.98]"
+          >
+            <ListMusic className="h-4 w-4" />
+            Browse playlists
+          </button>
+        </>
+      )}
+    </div>
+  )
+})
