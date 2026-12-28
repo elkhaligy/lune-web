@@ -11,8 +11,9 @@ interface EclipseButtonProps {
 
 /**
  * Play or pause, drawn as Lune's moon:
- * - Full and glowing with subtle pearlescent lunar surface & maria while playing
- * - Eclipsed to a crescent with a whisper-soft corona rim while paused
+ * - Full and glowing with sculpted lunar maria, soft craters, and 3D limb
+ *   shading while playing
+ * - Eclipsed to a crescent with a soft corona rim while paused
  * - Directional umbra sweep when skipping, with play/pause glyphs inverting
  *   cleanly across both the resting crescent and the sweeping shadow
  */
@@ -28,6 +29,8 @@ export function EclipseButton({
   const moonClipId = `moon-clip-${id}`
   const umbraClipId = `umbra-clip-${id}`
   const surfaceGradId = `moon-surface-${id}`
+  const mareGradId = `moon-mare-${id}`
+  const craterGradId = `moon-crater-${id}`
   const rimGradId = `moon-rim-${id}`
   const dimClass = size === 'compact' ? 'h-[56px] w-[56px]' : 'h-[68px] w-[68px]'
 
@@ -53,19 +56,33 @@ export function EclipseButton({
             <circle cx="34" cy="34" r="34" />
           </clipPath>
 
-          {/* Subtle 3D lunar sphere shading (bright pearl upper-left -> soft silver limb) */}
-          <radialGradient id={surfaceGradId} cx="35%" cy="30%" r="72%">
+          {/* 3D lunar sphere shading (bright sunlit upper-left -> cool silver limb) */}
+          <radialGradient id={surfaceGradId} cx="32%" cy="28%" r="74%">
             <stop offset="0%" stopColor="#FFFFFF" />
-            <stop offset="68%" stopColor="#F7F5FC" />
-            <stop offset="92%" stopColor="#E6E1F2" />
-            <stop offset="100%" stopColor="#D8D2E8" />
+            <stop offset="56%" stopColor="#F5F2FB" />
+            <stop offset="84%" stopColor="#DFD8EE" />
+            <stop offset="100%" stopColor="#C3B8DB" />
           </radialGradient>
 
-          {/* Soft inner limb sheen */}
+          {/* Soft organic lunar maria (seas) gradient */}
+          <radialGradient id={mareGradId} cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#261B44" stopOpacity="0.16" />
+            <stop offset="55%" stopColor="#261B44" stopOpacity="0.09" />
+            <stop offset="100%" stopColor="#261B44" stopOpacity="0" />
+          </radialGradient>
+
+          {/* Sculpted shallow crater bowl shading (darker upper-left wall -> bright floor) */}
+          <radialGradient id={craterGradId} cx="35%" cy="35%" r="65%">
+            <stop offset="0%" stopColor="#261B44" stopOpacity="0.15" />
+            <stop offset="68%" stopColor="#261B44" stopOpacity="0.06" />
+            <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.18" />
+          </radialGradient>
+
+          {/* Soft inner lunar limb sheen */}
           <radialGradient id={rimGradId} cx="50%" cy="50%" r="50%">
-            <stop offset="82%" stopColor="#FFFFFF" stopOpacity="0" />
-            <stop offset="96%" stopColor="#FFFFFF" stopOpacity="0.45" />
-            <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.8" />
+            <stop offset="80%" stopColor="#FFFFFF" stopOpacity="0" />
+            <stop offset="94%" stopColor="#FFFFFF" stopOpacity="0.45" />
+            <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.85" />
           </radialGradient>
 
           {/* Both the resting umbra AND the active skip sweep live inside the
@@ -94,17 +111,53 @@ export function EclipseButton({
         </defs>
 
         <g clipPath={`url(#${moonClipId})`}>
-          {/* Full moon with subtle spherical lunar shading */}
+          {/* Full moon sphere */}
           <circle cx="34" cy="34" r="34" fill={`url(#${surfaceGradId})`} />
 
-          {/* Whisper-subtle lunar maria / crater texture (~4-5% opacity) */}
-          <g fill="#1A1030" pointerEvents="none">
-            <circle cx="19" cy="21" r="9.5" opacity="0.045" />
-            <circle cx="26" cy="14" r="5.5" opacity="0.035" />
-            <circle cx="48" cy="24" r="8" opacity="0.04" />
-            <circle cx="44" cy="48" r="10" opacity="0.045" />
-            <circle cx="21" cy="49" r="6" opacity="0.035" />
-            <circle cx="53" cy="39" r="4" opacity="0.03" />
+          {/* Feathered lunar maria positioned around the perimeter so the center glyph stays crisp */}
+          <g pointerEvents="none">
+            <ellipse
+              cx="16"
+              cy="20"
+              rx="14"
+              ry="11"
+              transform="rotate(-22 16 20)"
+              fill={`url(#${mareGradId})`}
+            />
+            <ellipse
+              cx="50"
+              cy="22"
+              rx="12"
+              ry="9.5"
+              transform="rotate(18 50 22)"
+              fill={`url(#${mareGradId})`}
+            />
+            <ellipse
+              cx="45"
+              cy="50"
+              rx="14"
+              ry="11"
+              transform="rotate(-14 45 50)"
+              fill={`url(#${mareGradId})`}
+            />
+            <ellipse
+              cx="18"
+              cy="48"
+              rx="10"
+              ry="8"
+              transform="rotate(24 18 48)"
+              fill={`url(#${mareGradId})`}
+            />
+
+            {/* Sculpted craters with subtle sunlit lower-right rims */}
+            <g>
+              <circle cx="21" cy="14" r="4.2" fill={`url(#${craterGradId})`} />
+              <circle cx="13" cy="34" r="3.2" fill={`url(#${craterGradId})`} />
+              <circle cx="54" cy="36" r="4.6" fill={`url(#${craterGradId})`} />
+              <circle cx="48" cy="15" r="2.8" fill={`url(#${craterGradId})`} />
+              <circle cx="39" cy="54" r="3.8" fill={`url(#${craterGradId})`} />
+              <circle cx="23" cy="53" r="2.6" fill={`url(#${craterGradId})`} />
+            </g>
           </g>
 
           {/* Subtle luminous limb highlight */}
