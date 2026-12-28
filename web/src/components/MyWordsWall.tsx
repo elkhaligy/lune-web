@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
-import { Download, Music2, Play, Search, Trash2, X } from 'lucide-react'
+import { Download, Play, Search, Trash2, X } from 'lucide-react'
 import { buildPanelGradient, type OverlayOrigin } from '@/components/panelGradient'
 import type { CoverPalette } from '@/models/track'
 import type { SavedWord, SongWordGroup, WordOccurrence } from '@/models/word'
@@ -40,10 +40,50 @@ function distinctSongCount(entry: SavedWord): number {
   return keys.size
 }
 
+/** Highlights the saved word directly inside its lyric quote for instant visual context. */
+function HighlightedQuote({ line, word }: { line: string; word: string }) {
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  if (!escaped) return <>&ldquo;{line}&rdquo;</>
+  const regex = new RegExp(`(^|[^\\p{L}\\p{N}])(${escaped})(?=$|[^\\p{L}\\p{N}])`, 'giu')
+  const parts: Array<{ text: string; hit: boolean }> = []
+  let lastIndex = 0
+  let match: RegExpExecArray | null
+
+  while ((match = regex.exec(line)) !== null) {
+    const lead = match[1]
+    const hitStart = match.index + lead.length
+    if (hitStart > lastIndex) {
+      parts.push({ text: line.slice(lastIndex, hitStart), hit: false })
+    }
+    parts.push({ text: match[2], hit: true })
+    lastIndex = hitStart + match[2].length
+  }
+  if (lastIndex < line.length) {
+    parts.push({ text: line.slice(lastIndex), hit: false })
+  }
+  if (parts.length === 0) return <>&ldquo;{line}&rdquo;</>
+
+  return (
+    <>
+      &ldquo;
+      {parts.map((part, idx) =>
+        part.hit ? (
+          <span key={idx} className="font-semibold not-italic text-white">
+            {part.text}
+          </span>
+        ) : (
+          <span key={idx}>{part.text}</span>
+        ),
+      )}
+      &rdquo;
+    </>
+  )
+}
+
 /**
  * Smoked frosted-glass vocabulary dictionary matching `PlaylistsWall`:
- * - Deduplicated words showing every song & lyric quote where you saw them
- * - 1-click jump straight back to that Spotify song at the exact lyric moment
+ * - Compact borderless word rows with inline meaning & highlighted lyric quotes
+ * - Deduplicated multi-song context with 1-click jump back to the exact moment
  * - Instant search + `All` / `By song` segmented views with zero height jump
  */
 export function MyWordsWall({
@@ -127,7 +167,7 @@ export function MyWordsWall({
     <div
       aria-hidden={!isOpen}
       onClick={onClose}
-      className={`lune-animated fixed inset-0 z-50 flex items-start justify-end px-4 pt-[68px] pb-6 sm:px-8 ${
+      className={`lune-animated fixed inset-0 z-50 flex items-start justify-end px-4 pt-[76px] pb-6 sm:px-8 lg:pt-[68px] ${
         isOpen ? 'pointer-events-auto' : 'pointer-events-none'
       }`}
       style={{
@@ -143,7 +183,7 @@ export function MyWordsWall({
         aria-modal={isOpen}
         aria-label="My saved words"
         onClick={(event) => event.stopPropagation()}
-        className="lune-animated flex h-[min(600px,calc(100vh-92px))] w-full max-w-[580px] flex-col rounded-[22px] p-5 text-white shadow-[0_28px_80px_rgba(0,0,0,0.68)] backdrop-blur-3xl backdrop-saturate-150"
+        className="lune-animated flex h-[min(600px,calc(100vh-100px))] w-full max-w-[540px] flex-col rounded-[22px] p-5 text-white shadow-[0_28px_80px_rgba(0,0,0,0.68)] backdrop-blur-3xl backdrop-saturate-150 lg:h-[min(600px,calc(100vh-92px))]"
         style={{
           background: buildPanelGradient(palette),
           opacity: isOpen ? 1 : 0,
@@ -157,15 +197,13 @@ export function MyWordsWall({
       >
         {/* Fixed-height header */}
         <div className="flex h-12 shrink-0 items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-baseline gap-2.5">
-              <h2 className="font-display text-[24px] leading-tight text-white">My words</h2>
-              {orderedWords.length > 0 && (
-                <span className="text-xs font-medium text-white/50 tabular-nums">
-                  {orderedWords.length}
-                </span>
-              )}
-            </div>
+          <div className="flex items-baseline gap-2.5 min-w-0">
+            <h2 className="font-display text-[24px] leading-tight text-white">My words</h2>
+            {orderedWords.length > 0 && (
+              <span className="text-xs font-medium text-white/45 tabular-nums">
+                {orderedWords.length}
+              </span>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
@@ -281,7 +319,7 @@ export function MyWordsWall({
             ) : (
               <div
                 key="words-all"
-                className="lune-animated flex flex-col gap-2.5 py-2"
+                className="lune-animated flex flex-col divide-y divide-white/[0.07] py-1"
                 style={{ animation: normalizedQuery ? 'none' : viewTransition }}
               >
                 {filteredWords.map((entry, index) => {
@@ -290,23 +328,22 @@ export function MyWordsWall({
                     <div
                       key={entry.word}
                       style={{ animation: itemAnimation(index) }}
-                      className="lune-animated group rounded-2xl bg-white/[0.04] p-3.5 transition-colors hover:bg-white/[0.07]"
+                      className="lune-animated group py-3 first:pt-1.5"
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="font-display text-[17px] leading-tight text-white">
-                              {entry.word}
-                            </p>
-                            {songsCount > 1 && (
-                              <span className="rounded-full bg-white/12 px-2 py-0.5 text-[10.5px] font-semibold text-white/80">
-                                Seen in {songsCount} songs
-                              </span>
-                            )}
-                          </div>
-                          <p className="mt-0.5 text-sm font-medium text-white/75">
+                      {/* Compact single-row Word · Meaning + badge + delete */}
+                      <div className="flex items-center justify-between gap-2 px-1.5">
+                        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                          <span className="font-display text-[17px] leading-snug text-white">
+                            {entry.word}
+                          </span>
+                          <span className="text-[14px] font-medium text-white/65">
                             {entry.meaning}
-                          </p>
+                          </span>
+                          {songsCount > 1 && (
+                            <span className="rounded-full bg-white/12 px-2 py-0.5 text-[10px] font-semibold text-white/80">
+                              {songsCount} songs
+                            </span>
+                          )}
                         </div>
 
                         <button
@@ -314,75 +351,77 @@ export function MyWordsWall({
                           onClick={() => onForgetWord(entry.word)}
                           aria-label={`Remove ${entry.word}`}
                           title="Remove word"
-                          className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/45 opacity-100 transition-all hover:bg-white/14 hover:text-white sm:opacity-0 sm:group-hover:opacity-100"
+                          className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/38 opacity-100 transition-all hover:bg-white/12 hover:text-white sm:opacity-0 sm:group-hover:opacity-100"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
 
+                      {/* Song moment quotes underneath */}
                       {entry.occurrences.length > 0 && (
-                        <div className="mt-2.5 flex flex-col gap-1 border-t border-white/[0.08] pt-2">
+                        <div className="mt-1.5 flex flex-col gap-0.5">
                           {entry.occurrences.map((occ, occIdx) => {
                             const key = `${entry.word}:${occ.trackId || occ.song}:${occIdx}`
                             const canJump = Boolean(occ.trackId || occ.trackUri)
                             const moment = formatMoment(occ.lineStartSeconds)
                             const isJumping = jumpingKey === key
 
+                            if (!canJump) {
+                              return (
+                                <div key={key} className="px-1.5 py-1">
+                                  {occ.line && (
+                                    <p className="truncate text-[12.5px] italic text-white/62">
+                                      <HighlightedQuote line={occ.line} word={entry.word} />
+                                    </p>
+                                  )}
+                                  {occ.song && (
+                                    <p className="mt-0.5 truncate text-[11px] text-white/40">
+                                      {occ.song}
+                                      {occ.artist && ` · ${occ.artist}`}
+                                    </p>
+                                  )}
+                                </div>
+                              )
+                            }
+
                             return (
                               <button
                                 key={key}
                                 type="button"
-                                disabled={!canJump || jumpingKey !== null}
+                                disabled={jumpingKey !== null}
                                 onClick={() => onJumpToOccurrence(occ, key)}
-                                title={
-                                  canJump
-                                    ? `Play ${occ.song}${moment ? ` at ${moment}` : ''}`
-                                    : undefined
-                                }
-                                className={`group/occ flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors ${
-                                  canJump
-                                    ? 'cursor-pointer hover:bg-white/[0.09]'
-                                    : 'cursor-default opacity-80'
-                                }`}
+                                title={`Play ${occ.song}${moment ? ` at ${moment}` : ''}`}
+                                className="group/occ flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-left transition-colors hover:bg-white/[0.08] disabled:opacity-60"
                               >
-                                <div className="relative h-7 w-7 shrink-0 overflow-hidden rounded-md bg-white/10">
-                                  {occ.coverUrl ? (
-                                    <img
-                                      src={occ.coverUrl}
-                                      alt={occ.song}
-                                      loading="lazy"
-                                      className="h-full w-full object-cover"
-                                    />
-                                  ) : (
-                                    <div className="flex h-full w-full items-center justify-center text-white/45">
-                                      <Music2 className="h-3.5 w-3.5" />
-                                    </div>
-                                  )}
-                                  {canJump && (
-                                    <span
-                                      className={`absolute inset-0 flex items-center justify-center bg-black/55 transition-opacity ${
-                                        isJumping
-                                          ? 'opacity-100'
-                                          : 'opacity-0 group-hover/occ:opacity-100'
-                                      }`}
-                                    >
-                                      <Play className="h-3 w-3 fill-white text-white" />
-                                    </span>
-                                  )}
-                                </div>
+                                {occ.coverUrl && (
+                                  <img
+                                    src={occ.coverUrl}
+                                    alt={occ.song}
+                                    loading="lazy"
+                                    className="h-7 w-7 shrink-0 rounded-md object-cover shadow-sm"
+                                  />
+                                )}
 
                                 <div className="min-w-0 flex-1">
                                   {occ.line && (
-                                    <p className="truncate text-xs italic text-white/75">
-                                      &ldquo;{occ.line}&rdquo;
+                                    <p className="truncate text-[12.5px] italic text-white/68">
+                                      <HighlightedQuote line={occ.line} word={entry.word} />
                                     </p>
                                   )}
-                                  <p className="truncate text-[11px] text-white/48 tabular-nums">
-                                    {occ.song || 'Saved lyric'}
+                                  <p className="truncate text-[11px] text-white/44">
+                                    {occ.song}
                                     {occ.artist && ` · ${occ.artist}`}
-                                    {moment && ` · ${moment}`}
                                   </p>
                                 </div>
+
+                                <span
+                                  className={`inline-flex shrink-0 items-center gap-1 rounded-full bg-white/[0.08] px-2 py-1 text-[11px] font-semibold text-white/80 tabular-nums transition-colors group-hover/occ:bg-white/20 group-hover/occ:text-white ${
+                                    isJumping ? 'bg-white/24 text-white' : ''
+                                  }`}
+                                >
+                                  <Play className="h-2.5 w-2.5 fill-current" />
+                                  {moment || 'Play'}
+                                </span>
                               </button>
                             )
                           })}
@@ -400,34 +439,28 @@ export function MyWordsWall({
           ) : (
             <div
               key="words-by-song"
-              className="lune-animated flex flex-col gap-3.5 py-2"
+              className="lune-animated flex flex-col divide-y divide-white/[0.08] py-1"
               style={{ animation: normalizedQuery ? 'none' : viewTransition }}
             >
               {filteredSongGroups.map((group, groupIndex) => (
                 <div
                   key={group.key}
                   style={{ animation: itemAnimation(groupIndex) }}
-                  className="lune-animated rounded-2xl bg-white/[0.04] p-3"
+                  className="lune-animated py-3 first:pt-1.5"
                 >
-                  {/* Song group header */}
-                  <div className="flex items-center gap-3 pb-2.5">
-                    <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-white/10">
-                      {group.coverUrl ? (
-                        <img
-                          src={group.coverUrl}
-                          alt={group.song}
-                          loading="lazy"
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center text-white/45">
-                          <Music2 className="h-4 w-4" />
-                        </div>
-                      )}
-                    </div>
+                  {/* Clean song group header */}
+                  <div className="flex items-center gap-2.5 px-1.5 pb-2">
+                    {group.coverUrl && (
+                      <img
+                        src={group.coverUrl}
+                        alt={group.song}
+                        loading="lazy"
+                        className="h-9 w-9 shrink-0 rounded-lg object-cover shadow-sm"
+                      />
+                    )}
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-white">{group.song}</p>
-                      <p className="truncate text-xs text-white/52">
+                      <p className="truncate text-xs text-white/48">
                         {group.artist ? `${group.artist} · ` : ''}
                         {group.items.length === 1 ? '1 word' : `${group.items.length} words`}
                       </p>
@@ -435,53 +468,57 @@ export function MyWordsWall({
                   </div>
 
                   {/* Words from this song */}
-                  <div className="flex flex-col gap-1 border-t border-white/[0.08] pt-2">
+                  <div className="flex flex-col gap-0.5">
                     {group.items.map((item, idx) => {
                       const key = `song:${group.key}:${item.word}:${idx}`
                       const canJump = Boolean(item.occurrence.trackId || item.occurrence.trackUri)
                       const moment = formatMoment(item.occurrence.lineStartSeconds)
                       const isJumping = jumpingKey === key
 
+                      if (!canJump) {
+                        return (
+                          <div key={key} className="px-1.5 py-1.5">
+                            <div className="flex items-baseline gap-2">
+                              <span className="font-display text-sm text-white">{item.word}</span>
+                              <span className="truncate text-xs text-white/65">{item.meaning}</span>
+                            </div>
+                            {item.occurrence.line && (
+                              <p className="mt-0.5 truncate text-[11.5px] italic text-white/48">
+                                <HighlightedQuote line={item.occurrence.line} word={item.word} />
+                              </p>
+                            )}
+                          </div>
+                        )
+                      }
+
                       return (
                         <button
                           key={key}
                           type="button"
-                          disabled={!canJump || jumpingKey !== null}
+                          disabled={jumpingKey !== null}
                           onClick={() => onJumpToOccurrence(item.occurrence, key)}
-                          className={`group/row flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors ${
-                            canJump
-                              ? 'cursor-pointer hover:bg-white/[0.09]'
-                              : 'cursor-default opacity-85'
-                          }`}
+                          className="group/row flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-left transition-colors hover:bg-white/[0.08] disabled:opacity-60"
                         >
                           <div className="min-w-0 flex-1">
                             <div className="flex items-baseline gap-2">
                               <span className="font-display text-sm text-white">{item.word}</span>
-                              <span className="truncate text-xs text-white/68">{item.meaning}</span>
+                              <span className="truncate text-xs text-white/65">{item.meaning}</span>
                             </div>
                             {item.occurrence.line && (
-                              <p className="mt-0.5 truncate text-[11px] italic text-white/48">
-                                &ldquo;{item.occurrence.line}&rdquo;
+                              <p className="mt-0.5 truncate text-[11.5px] italic text-white/50">
+                                <HighlightedQuote line={item.occurrence.line} word={item.word} />
                               </p>
                             )}
                           </div>
 
-                          {moment && (
-                            <span className="shrink-0 text-[11px] text-white/45 tabular-nums">
-                              {moment}
-                            </span>
-                          )}
-                          {canJump && (
-                            <span
-                              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/12 text-white transition-opacity ${
-                                isJumping
-                                  ? 'opacity-100'
-                                  : 'opacity-50 group-hover/row:opacity-100'
-                              }`}
-                            >
-                              <Play className="h-3 w-3 fill-current" />
-                            </span>
-                          )}
+                          <span
+                            className={`inline-flex shrink-0 items-center gap-1 rounded-full bg-white/[0.08] px-2 py-1 text-[11px] font-semibold text-white/80 tabular-nums transition-colors group-hover/row:bg-white/20 group-hover/row:text-white ${
+                              isJumping ? 'bg-white/24 text-white' : ''
+                            }`}
+                          >
+                            <Play className="h-2.5 w-2.5 fill-current" />
+                            {moment || 'Play'}
+                          </span>
                         </button>
                       )
                     })}
