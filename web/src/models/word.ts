@@ -1,8 +1,32 @@
+export interface WordOccurrence {
+  readonly line: string
+  readonly song: string
+  readonly artist: string
+  readonly trackId: string
+  readonly trackUri: string
+  readonly coverUrl: string
+  readonly lineStartSeconds: number | null
+  readonly savedAtMs: number
+}
+
 export interface SavedWord {
   readonly word: string
   readonly meaning: string
-  readonly line: string
+  readonly occurrences: WordOccurrence[]
+}
+
+export interface SongWordGroup {
+  readonly key: string
   readonly song: string
+  readonly artist: string
+  readonly coverUrl: string
+  readonly trackId: string
+  readonly trackUri: string
+  readonly items: Array<{
+    readonly word: string
+    readonly meaning: string
+    readonly occurrence: WordOccurrence
+  }>
 }
 
 export interface WordAnchor {
@@ -12,8 +36,7 @@ export interface WordAnchor {
 
 export interface ActiveWordLookup {
   readonly word: string
-  readonly line: string
-  readonly song: string
+  readonly occurrence: WordOccurrence
   readonly anchor: WordAnchor
   readonly pausedSong: boolean
   readonly meaning: string | null
@@ -28,4 +51,3 @@ const EDGES = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu
 export function cleanWord(token: string): string {
   return token.toLowerCase().replace(EDGES, '').replace(ELISION, '')
 }
-

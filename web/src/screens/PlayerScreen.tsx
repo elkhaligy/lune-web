@@ -24,7 +24,7 @@ import { WordCard } from '@/components/WordCard'
 import type { AuthMode } from '@/models/auth'
 import type { PlaylistSummary, PlaylistTrack } from '@/models/playlist'
 import type { CoverPalette, Track } from '@/models/track'
-import { cleanWord, type WordAnchor } from '@/models/word'
+import { cleanWord, type WordAnchor, type WordOccurrence } from '@/models/word'
 
 /**
  * Isolated Type 3 slice for the progress bar so 10fps `positionSeconds` ticks
@@ -277,8 +277,13 @@ function LyricsSection({
   const handleRetryLyrics = useCallback(() => void retryLyrics(), [retryLyrics])
   const handleRetryTranslation = useCallback(() => void retryTranslation(), [retryTranslation])
   const handleWordTap = useCallback(
-    (token: string, line: string, anchor: WordAnchor, pausesSong: boolean) =>
-      void lookUpWord(token, line, anchor, pausesSong),
+    (
+      token: string,
+      line: string,
+      lineStartSeconds: number | null,
+      anchor: WordAnchor,
+      pausesSong: boolean,
+    ) => void lookUpWord(token, line, lineStartSeconds, anchor, pausesSong),
     [lookUpWord],
   )
 
@@ -333,14 +338,30 @@ export function PlayerScreen() {
   const changeVolume = useStore(playbackBloc, (state) => state.changeVolume)
 
   const savedWords = useStore(wordsBloc, (state) => state.screenData.savedWords)
+  const songGroups = useStore(wordsBloc, (state) => state.screenData.songGroups)
   const activeLookup = useStore(wordsBloc, (state) => state.screenData.activeLookup)
+  const isLookupSavedInContext = useStore(
+    wordsBloc,
+    (state) => state.screenData.isLookupSavedInContext,
+  )
+  const lookupSeenInSongsCount = useStore(
+    wordsBloc,
+    (state) => state.screenData.lookupSeenInSongsCount,
+  )
   const wordsStatus = useStore(wordsBloc, (state) => state.uiState.status)
+  const wordsViewMode = useStore(wordsBloc, (state) => state.uiState.viewMode)
+  const wordsSearchQuery = useStore(wordsBloc, (state) => state.uiState.searchQuery)
+  const wordsJumpingKey = useStore(wordsBloc, (state) => state.uiState.jumpingKey)
+  const wordsJumpError = useStore(wordsBloc, (state) => state.uiState.jumpError)
   const exportNotice = useStore(wordsBloc, (state) => state.uiState.exportNotice)
   const openWall = useStore(wordsBloc, (state) => state.openWall)
   const closeWall = useStore(wordsBloc, (state) => state.closeWall)
   const toggleSaveActiveWord = useStore(wordsBloc, (state) => state.toggleSaveActiveWord)
   const closeLookup = useStore(wordsBloc, (state) => state.closeLookup)
   const forgetWord = useStore(wordsBloc, (state) => state.forgetWord)
+  const jumpToOccurrence = useStore(wordsBloc, (state) => state.jumpToOccurrence)
+  const setWordsSearchQuery = useStore(wordsBloc, (state) => state.setSearchQuery)
+  const setWordsViewMode = useStore(wordsBloc, (state) => state.setViewMode)
   const exportWords = useStore(wordsBloc, (state) => state.exportWords)
 
   const isPlaylistsOpen = useStore(playlistsBloc, (state) => state.uiState.isOpen)
@@ -387,10 +408,13 @@ export function PlayerScreen() {
     },
     [openWall],
   )
+  const handleJumpToOccurrence = useCallback(
+    (occurrence: WordOccurrence, key: string) => void jumpToOccurrence(occurrence, key),
+    [jumpToOccurrence],
+  )
 
   const modalSeekSlot = useMemo(() => <PlaybackSeekSection />, [])
 
-  const isLookupSaved = activeLookup ? savedWordSet.has(activeLookup.word) : false
   const isWallOpen = wordsStatus === 'wallOpen'
   const isOverlayOpen = isWallOpen || isPlaylistsOpen
   const isReady = playbackStatus === 'ready' && activeTrack !== null
@@ -571,7 +595,8 @@ export function PlayerScreen() {
       {activeLookup && (
         <WordCard
           lookup={activeLookup}
-          isSaved={isLookupSaved}
+          isSavedInContext={isLookupSavedInContext}
+          seenInSongsCount={lookupSeenInSongsCount}
           savedCount={savedWords.length}
           palette={palette}
           onToggleSave={toggleSaveActiveWord}
@@ -582,10 +607,18 @@ export function PlayerScreen() {
       <MyWordsWall
         isOpen={isWallOpen}
         words={savedWords}
+        songGroups={songGroups}
+        viewMode={wordsViewMode}
+        searchQuery={wordsSearchQuery}
+        jumpingKey={wordsJumpingKey}
+        jumpError={wordsJumpError}
         exportNotice={exportNotice}
         palette={palette}
         origin={wordsOrigin}
         reducedMotion={reducedMotion}
+        onSearchChange={setWordsSearchQuery}
+        onViewModeChange={setWordsViewMode}
+        onJumpToOccurrence={handleJumpToOccurrence}
         onForgetWord={forgetWord}
         onExport={exportWords}
         onClose={closeWall}
