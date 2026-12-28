@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ListMusic } from 'lucide-react'
 import { useStore } from 'zustand'
 import { authBloc } from '@/blocs/authBloc'
 import { lyricsBloc } from '@/blocs/lyricsBloc'
@@ -7,18 +6,19 @@ import { playbackBloc } from '@/blocs/playbackBloc'
 import { playlistsBloc } from '@/blocs/playlistsBloc'
 import { wordsBloc } from '@/blocs/wordsBloc'
 import { CoverArt } from '@/components/CoverArt'
-import { EclipseMark } from '@/components/BrandMark'
 import { LineControls } from '@/components/LineControls'
 import { LiquidBackground } from '@/components/LiquidBackground'
 import { LyricsPanel } from '@/components/LyricsPanel'
 import { MobileBottomDock } from '@/components/MobileBottomDock'
+import { MobileCoverBackdrop } from '@/components/MobileCoverBackdrop'
 import { MobileCoverModal } from '@/components/MobileCoverModal'
 import { MobileVinylHeader } from '@/components/MobileVinylHeader'
 import { MyWordsWall } from '@/components/MyWordsWall'
-import { centerOfButton, type OverlayOrigin } from '@/components/panelGradient'
+import { type OverlayOrigin } from '@/components/panelGradient'
 import { PlaylistsWall } from '@/components/PlaylistsWall'
 import { SeekBar } from '@/components/SeekBar'
 import { SongControls } from '@/components/SongControls'
+import { SpotifyConnectionStage } from '@/components/SpotifyConnectionStage'
 import { TopBar } from '@/components/TopBar'
 import { WordCard } from '@/components/WordCard'
 import type { AuthMode } from '@/models/auth'
@@ -423,6 +423,15 @@ export function PlayerScreen() {
     <div className="relative flex h-full w-full flex-col overflow-hidden">
       <LiquidBackground palette={palette} reducedMotion={reducedMotion} />
 
+      {isReady && (
+        <MobileCoverBackdrop
+          coverUrl={activeTrack.coverUrl}
+          trackKey={activeTrack.id}
+          isPlaying={isPlaying}
+          reducedMotion={reducedMotion}
+        />
+      )}
+
       <TopBar
         mode={mode}
         savedWordsCount={savedWords.length}
@@ -468,28 +477,11 @@ export function PlayerScreen() {
       >
         <main className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col lg:flex-row lg:items-center lg:gap-12 lg:px-10 lg:pb-6">
           {playbackStatus === 'noDevice' || playbackStatus === 'idle' ? (
-            <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-              <EclipseMark size={56} reducedMotion={reducedMotion} />
-              <h2 className="font-display mt-5 text-2xl text-white sm:text-3xl">
-                {playbackStatus === 'idle'
-                  ? 'Connecting to Spotify…'
-                  : 'Nothing playing on Spotify'}
-              </h2>
-              <p className="mt-2 max-w-md text-sm leading-relaxed text-white/65">
-                Open Spotify on any device — desktop, phone, or browser — and play a song. Lune
-                will pick it up automatically.
-              </p>
-              {playbackStatus === 'noDevice' && (
-                <button
-                  type="button"
-                  onClick={(event) => handleOpenPlaylists(centerOfButton(event))}
-                  className="mt-6 inline-flex cursor-pointer items-center gap-2 rounded-full bg-white/14 px-5 py-2.5 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/22"
-                >
-                  <ListMusic className="h-4 w-4" />
-                  Browse your playlists
-                </button>
-              )}
-            </div>
+            <SpotifyConnectionStage
+              status={playbackStatus}
+              reducedMotion={reducedMotion}
+              onOpenPlaylists={handleOpenPlaylists}
+            />
           ) : playbackStatus === 'error' ? (
             <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
               <h2 className="font-display text-2xl text-white">Spotify connection issue</h2>
