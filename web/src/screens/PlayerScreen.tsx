@@ -10,7 +10,6 @@ import { LineControls } from '@/components/LineControls'
 import { LiquidBackground } from '@/components/LiquidBackground'
 import { LyricsPanel } from '@/components/LyricsPanel'
 import { MobileBottomDock } from '@/components/MobileBottomDock'
-import { MobileCoverBackdrop } from '@/components/MobileCoverBackdrop'
 import { MobileCoverModal } from '@/components/MobileCoverModal'
 import { MobileVinylHeader } from '@/components/MobileVinylHeader'
 import { MyWordsWall } from '@/components/MyWordsWall'
@@ -422,15 +421,6 @@ export function PlayerScreen() {
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden">
       <LiquidBackground palette={palette} reducedMotion={reducedMotion} />
-
-      {isReady && (
-        <MobileCoverBackdrop
-          coverUrl={activeTrack.coverUrl}
-          trackKey={activeTrack.id}
-          isPlaying={isPlaying}
-          reducedMotion={reducedMotion}
-        />
-      )}
 
       <TopBar
         mode={mode}

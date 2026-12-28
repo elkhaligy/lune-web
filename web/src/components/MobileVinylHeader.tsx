@@ -121,10 +121,10 @@ export const MobileVinylHeader = memo(function MobileVinylHeader({
           title="Tap for cover & volume, or drag horizontally to seek"
           className={`${LIQUID_PILL_CLASS} relative min-w-0 flex-1 cursor-pointer touch-none gap-3 overflow-hidden pl-2 pr-4 outline-none focus-visible:ring-2 focus-visible:ring-white/60`}
         >
-          {/* Crisp 40px rounded-rectangle album cover thumbnail */}
+          {/* Crisp 40px album cover thumbnail */}
           <div
             key={track.id}
-            className="lune-animated h-10 w-10 shrink-0 overflow-hidden rounded-[11px] bg-white/10 shadow-[0_4px_14px_rgba(0,0,0,0.45)] ring-1 ring-white/15"
+            className="lune-animated h-10 w-10 shrink-0 overflow-hidden rounded-full bg-white/10 shadow-[0_4px_14px_rgba(0,0,0,0.45)] ring-1 ring-white/15"
             style={{
               animation: reducedMotion
                 ? 'none'
