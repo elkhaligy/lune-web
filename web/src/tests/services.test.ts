@@ -14,7 +14,12 @@ import {
 } from '@/services/singingService'
 import { buildSpotifyAuthorizeUrl, validateClientId } from '@/services/spotifyAuthService'
 import { comparableText } from '@/services/textComparisonService'
-import { formatWordsExport } from '@/services/wordService'
+import {
+  countDistinctSongs,
+  formatWordsExport,
+  groupWordsBySong,
+  toggleWordInList,
+} from '@/services/wordService'
 
 describe('LRC parser & lyrics matching', () => {
   it('parses line and word timestamps in order', () => {
@@ -160,14 +165,56 @@ describe('Singing & word timing', () => {
 })
 
 describe('Words, palette, and Spotify auth', () => {
-  it('cleans French elisions and formats exports', () => {
+  it('cleans French elisions, deduplicates multi-song occurrences, groups by song, and formats exports', () => {
     expect(cleanWord("L'été,")).toBe('été')
     expect(cleanWord("qu'il")).toBe('il')
-    const exported = formatWordsExport([
-      { word: 'lune', meaning: 'moon', line: 'Sous la lune', song: 'Demo' },
-    ])
+
+    const firstOcc = {
+      line: 'Sous la lune claire',
+      song: 'Clair de Nuit',
+      artist: 'Lune Demo',
+      trackId: 'track-1',
+      trackUri: 'spotify:track:track-1',
+      coverUrl: '',
+      lineStartSeconds: 12,
+      savedAtMs: 1000,
+    }
+    const secondOcc = {
+      line: 'La lune veille sur nous',
+      song: 'Minuit',
+      artist: 'Camille',
+      trackId: 'track-2',
+      trackUri: 'spotify:track:track-2',
+      coverUrl: '',
+      lineStartSeconds: 65,
+      savedAtMs: 2000,
+    }
+
+    let list = toggleWordInList([], { word: 'lune', meaning: 'moon', occurrence: firstOcc })
+    expect(list).toHaveLength(1)
+    expect(countDistinctSongs(list[0])).toBe(1)
+
+    // Saving the same word from a second song deduplicates into one entry with 2 songs.
+    list = toggleWordInList(list, { word: 'lune', meaning: 'moon', occurrence: secondOcc })
+    expect(list).toHaveLength(1)
+    expect(list[0].occurrences).toHaveLength(2)
+    expect(countDistinctSongs(list[0])).toBe(2)
+
+    const grouped = groupWordsBySong(list)
+    expect(grouped).toHaveLength(2)
+    expect(grouped[0].song).toBe('Minuit')
+    expect(grouped[1].song).toBe('Clair de Nuit')
+
+    const exported = formatWordsExport(list)
     expect(exported).toContain('lune - moon')
-    expect(exported).toContain('Sous la lune')
+    expect(exported).toContain('Sous la lune claire')
+    expect(exported).toContain('Clair de Nuit — Lune Demo (0:12)')
+    expect(exported).toContain('Minuit — Camille (1:05)')
+
+    // Toggling the same song/line occurrence removes only that occurrence.
+    list = toggleWordInList(list, { word: 'lune', meaning: 'moon', occurrence: secondOcc })
+    expect(list).toHaveLength(1)
+    expect(list[0].occurrences).toHaveLength(1)
   })
 
   it('extracts 4 ambient colors from cover pixels', () => {

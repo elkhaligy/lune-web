@@ -24,7 +24,13 @@ interface LyricsPanelProps {
   onManualScrollChange: (manual: boolean) => void
   onRetryLyrics: () => void
   onRetryTranslation: () => void
-  onWordTap: (token: string, line: string, anchor: WordAnchor, pausesSong: boolean) => void
+  onWordTap: (
+    token: string,
+    line: string,
+    lineStartSeconds: number | null,
+    anchor: WordAnchor,
+    pausesSong: boolean,
+  ) => void
 }
 
 interface LyricRowProps {
@@ -42,7 +48,13 @@ interface LyricRowProps {
   cleanWordToken: (token: string) => string
   onRegisterRef: (index: number, el: HTMLDivElement | null) => void
   onSelectLine: (index: number) => void
-  onWordTap: (token: string, line: string, anchor: WordAnchor, pausesSong: boolean) => void
+  onWordTap: (
+    token: string,
+    line: string,
+    lineStartSeconds: number | null,
+    anchor: WordAnchor,
+    pausesSong: boolean,
+  ) => void
 }
 
 const FOLLOW_ALIGNMENT = 0.38
@@ -98,9 +110,9 @@ const LyricRow = memo(function LyricRow({
 
   const handleWordTap = useCallback(
     (token: string, anchor: WordAnchor, pausesSong: boolean) => {
-      onWordTap(token, line.text, anchor, pausesSong)
+      onWordTap(token, line.text, line.startSeconds, anchor, pausesSong)
     },
-    [onWordTap, line.text],
+    [onWordTap, line.text, line.startSeconds],
   )
 
   return (

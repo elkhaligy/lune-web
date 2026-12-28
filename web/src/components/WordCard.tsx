@@ -6,7 +6,8 @@ import type { ActiveWordLookup } from '@/models/word'
 
 interface WordCardProps {
   lookup: ActiveWordLookup
-  isSaved: boolean
+  isSavedInContext: boolean
+  seenInSongsCount: number
   savedCount: number
   palette: CoverPalette
   onToggleSave: () => void
@@ -20,14 +21,27 @@ interface WordCardProps {
  */
 export function WordCard({
   lookup,
-  isSaved,
+  isSavedInContext,
+  seenInSongsCount,
   savedCount,
   palette,
   onToggleSave,
   onClose,
 }: WordCardProps) {
+  const isSavedElsewhere = !isSavedInContext && seenInSongsCount > 0
+  const buttonLabel = isSavedInContext
+    ? 'Saved'
+    : isSavedElsewhere
+      ? 'Add this song'
+      : 'Save word'
   const savedLabel =
-    savedCount === 0 ? '\u00A0' : savedCount === 1 ? '1 word saved' : `${savedCount} words saved`
+    isSavedElsewhere
+      ? `Already seen in ${seenInSongsCount} ${seenInSongsCount === 1 ? 'song' : 'songs'}`
+      : savedCount === 0
+        ? '\u00A0'
+        : savedCount === 1
+          ? '1 word saved'
+          : `${savedCount} words saved`
 
   return (
     <>
@@ -99,11 +113,11 @@ export function WordCard({
               <button
                 type="button"
                 onClick={onToggleSave}
-                aria-label={isSaved ? 'Remove from saved words' : 'Save word'}
+                aria-label={isSavedInContext ? 'Remove from saved words' : buttonLabel}
                 className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-white text-sm font-bold text-[#1A1030] transition-transform duration-150 hover:bg-white/92 active:scale-[0.98]"
               >
-                <Star className={`h-4 w-4 ${isSaved ? 'fill-[#1A1030]' : ''}`} />
-                <span>{isSaved ? 'Saved' : 'Save word'}</span>
+                <Star className={`h-4 w-4 ${isSavedInContext ? 'fill-[#1A1030]' : ''}`} />
+                <span>{buttonLabel}</span>
               </button>
             </div>
           )}

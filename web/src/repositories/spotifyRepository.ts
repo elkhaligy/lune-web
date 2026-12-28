@@ -100,18 +100,20 @@ export async function playSpotifySelection(params: {
   contextUri?: string
   trackUris?: string[]
   offsetPosition?: number
+  positionSeconds?: number
 }): Promise<Result<void>> {
+  const positionMs = Math.max(0, Math.round((params.positionSeconds ?? 0) * 1000))
   const body = params.contextUri
     ? {
         context_uri: params.contextUri,
         ...(params.offsetPosition !== undefined
           ? { offset: { position: params.offsetPosition } }
           : {}),
-        position_ms: 0,
+        position_ms: positionMs,
       }
     : {
         uris: params.trackUris ?? [],
-        position_ms: 0,
+        position_ms: positionMs,
       }
 
   return withFreshToken(async (token) => {

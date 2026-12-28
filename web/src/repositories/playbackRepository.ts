@@ -1,6 +1,7 @@
 import type { AuthMode } from '@/models/auth'
-import { ok, type Result } from '@/models/result'
+import { err, ok, type Result } from '@/models/result'
 import type { PlaybackSnapshot, Track } from '@/models/track'
+import type { WordOccurrence } from '@/models/word'
 import { findDemoTrack } from '@/repositories/demoRepository'
 import {
   findSpotifyPlayback,
@@ -371,12 +372,14 @@ export async function playLiveSelection(
     contextUri?: string
     trackUris?: string[]
     offsetPosition?: number
+    positionSeconds?: number
     optimisticTrack?: Track | null
   },
   nowMs: number,
 ): Promise<Result<void>> {
   const previous = current
   const epoch = ++mutationEpoch
+  const startSeconds = Math.max(0, params.positionSeconds ?? 0)
   playStateGuardUntilMs = nowMs + TRACK_SWITCH_GUARD_MS
   positionGuardUntilMs = nowMs + TRACK_SWITCH_GUARD_MS
   pendingDriftSeconds = 0
@@ -388,17 +391,17 @@ export async function playLiveSelection(
       isDeviceActive: true,
       track: params.optimisticTrack,
       isPlaying: true,
-      positionSeconds: 0,
+      positionSeconds: startSeconds,
       durationSeconds: params.optimisticTrack.durationSeconds,
-      anchorPositionSeconds: 0,
+      anchorPositionSeconds: startSeconds,
       anchorTimeMs: nowMs,
     })
   } else {
     emit({
       ...current,
       isPlaying: true,
-      positionSeconds: 0,
-      anchorPositionSeconds: 0,
+      positionSeconds: startSeconds,
+      anchorPositionSeconds: startSeconds,
       anchorTimeMs: nowMs,
     })
   }
@@ -409,6 +412,7 @@ export async function playLiveSelection(
     contextUri: params.contextUri,
     trackUris: params.trackUris,
     offsetPosition: params.offsetPosition,
+    positionSeconds: startSeconds,
   })
   if (!result.ok && epoch === mutationEpoch) {
     playStateGuardUntilMs = 0
@@ -417,10 +421,66 @@ export async function playLiveSelection(
     return result
   }
 
-  // When launching an editorial/algorithmic playlist without an optimistic track,
-  // poll immediately after a brief moment so Lune picks up the new track quickly.
-  if (!params.optimisticTrack) {
+  // When launching a track without full duration metadata (e.g. saved word jump)
+  // or an editorial playlist, poll shortly so full track details sync in cleanly.
+  if (!params.optimisticTrack || params.optimisticTrack.durationSeconds <= 0) {
     void refreshSpotifyPlayback()
   }
   return result
+}
+
+/**
+ * Jumps Spotify directly back to the exact song & lyric timestamp where a saved
+ * word was discovered. If the song is already playing, seeks directly without
+ * restarting the track.
+ */
+export async function jumpToSongMoment(
+  occurrence: WordOccurrence,
+  nowMs: number,
+): Promise<Result<void>> {
+  const targetSeconds = Math.max(0, occurrence.lineStartSeconds ?? 0)
+
+  if (current.track && occurrence.trackId && current.track.id === occurrence.trackId) {
+    const seekResult = await seekLivePlayback(targetSeconds, nowMs)
+    if (!seekResult.ok) return seekResult
+    if (!current.isPlaying) {
+      return toggleLivePlayback(nowMs)
+    }
+    return ok(undefined)
+  }
+
+  if (current.mode === 'demo') {
+    if (occurrence.trackId === current.track?.id || !occurrence.trackUri) {
+      const seekResult = await seekLivePlayback(targetSeconds, nowMs)
+      if (!seekResult.ok) return seekResult
+      if (!current.isPlaying) {
+        return toggleLivePlayback(nowMs)
+      }
+      return ok(undefined)
+    }
+    return err('notFound', 'Connect Spotify to jump to other songs.')
+  }
+
+  const trackUri =
+    occurrence.trackUri || (occurrence.trackId ? `spotify:track:${occurrence.trackId}` : '')
+  if (!trackUri) {
+    return err('notFound', 'This saved word was captured before song-jump links were added.')
+  }
+
+  return playLiveSelection(
+    {
+      trackUris: [trackUri],
+      positionSeconds: targetSeconds,
+      optimisticTrack: {
+        id: occurrence.trackId || trackUri,
+        title: occurrence.song,
+        artist: occurrence.artist,
+        album: '',
+        durationSeconds: 0,
+        isAdvertisement: false,
+        coverUrl: occurrence.coverUrl,
+      },
+    },
+    nowMs,
+  )
 }

@@ -29,3 +29,10 @@ npm run lint
 npm test
 npm run build
 ```
+
+## Planned Features
+
+- **Backend sync & session storage** — lightweight backend (`backend/`) to store encrypted Spotify refresh tokens and sync saved words across devices.
+- **Sync to Cahier de français** — push saved lyric vocabulary directly into [Cahier de français](https://github.com/elkhaligy/french-practice) for listening, speaking, writing drills, and spaced repetition instead of duplicating flashcards in Lune.
+- **Context-aware definitions & grammar** — backend-cached word lookup using the full lyric line to show contextual meaning (including idioms), base lemma, part of speech, and gender.
+
