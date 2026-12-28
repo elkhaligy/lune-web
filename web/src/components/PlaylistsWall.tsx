@@ -224,7 +224,7 @@ export function PlaylistsWall({
     <div
       aria-hidden={!isOpen}
       onClick={onClose}
-      className={`lune-animated fixed inset-0 z-50 flex items-start justify-end px-4 pt-[68px] pb-6 sm:px-8 ${
+      className={`lune-animated fixed inset-0 z-50 flex items-start justify-end px-4 pt-[76px] pb-6 sm:px-8 lg:pt-[68px] ${
         isOpen ? 'pointer-events-auto' : 'pointer-events-none'
       }`}
       style={{
