@@ -3,7 +3,7 @@ import { RefreshCw, Sparkles } from 'lucide-react'
 import { LineWaveEngine } from '@/components/lineWave'
 import { SungText } from '@/components/SungText'
 import type { LyricLine, Lyrics, SingingState } from '@/models/lyrics'
-import { isRightToLeftText } from '@/models/textScript'
+import { isRightToLeftText, languageDisplayName } from '@/models/textScript'
 import type { WordAnchor } from '@/models/word'
 
 interface LyricsPanelProps {
@@ -361,17 +361,34 @@ export function LyricsPanel({
     )
   }
 
-  const hasNotice = Boolean(isWordTimed || !lyrics.isTimed || isTranslating || translationError)
+  const languageName = languageDisplayName(lyrics.language)
+  const hasMetadataBadge = Boolean(isWordTimed || languageName)
+  const hasNotice = Boolean(hasMetadataBadge || !lyrics.isTimed || isTranslating || translationError)
 
   return (
     <div className="relative flex h-full flex-col overflow-hidden">
-      {/* Top status strip: only visible when an active notice badge is present */}
+      {/* Top status strip: unified quiet glass metadata capsule + status notices */}
       {hasNotice && (
-        <div className="flex shrink-0 items-center gap-2 px-6 pb-2 lg:px-14">
-          {isWordTimed && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/8 px-3 py-1 text-xs font-medium text-white/75 backdrop-blur-md">
-              <Sparkles className="h-3.5 w-3.5" />
-              Word-synced
+        <div className="flex shrink-0 flex-wrap items-center gap-2 px-6 pb-2 lg:px-14">
+          {hasMetadataBadge && (
+            <span
+              title={
+                isWordTimed && languageName
+                  ? `Words light up as they are sung · Detected ${languageName}, translated to English`
+                  : languageName
+                    ? `Detected ${languageName}, translated to English`
+                    : 'Words light up as they are sung'
+              }
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/8 px-3 py-1 text-xs font-medium text-white/75 backdrop-blur-md"
+            >
+              {isWordTimed && (
+                <>
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>Word-synced</span>
+                </>
+              )}
+              {isWordTimed && languageName && <span className="text-white/45">·</span>}
+              {languageName && <span>{languageName} → EN</span>}
             </span>
           )}
           {!lyrics.isTimed && (

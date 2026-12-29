@@ -4,6 +4,7 @@ import {
   containsNonLatinLetters,
   inferWordSourceLanguage,
   isRightToLeftText,
+  languageDisplayName,
 } from '@/models/textScript'
 import { cleanWord } from '@/models/word'
 import * as translationRepository from '@/repositories/translationRepository'
@@ -96,8 +97,16 @@ describe('Multi-language translation, word lookup, and RTL scripts', () => {
     expect(inferWordSourceLanguage('небо', 'ru')).toBe('ru')
     expect(inferWordSourceLanguage('небо', 'fr')).toBe('auto')
     expect(inferWordSourceLanguage('حبيبي', 'ar')).toBe('ar')
-    expect(inferWordSourceLanguage('حبيبي', 'fr')).toBe('ar')
-    expect(inferWordSourceLanguage('حبيبي', '')).toBe('ar')
+    expect(inferWordSourceLanguage('دوست', 'fa')).toBe('fa')
+    expect(inferWordSourceLanguage('שלום', 'he')).toBe('he')
+    expect(inferWordSourceLanguage('حبيبي', 'fr')).toBe('auto')
+    expect(inferWordSourceLanguage('حبيبي', '')).toBe('auto')
+
+    expect(languageDisplayName('ar')).toBe('Arabic')
+    expect(languageDisplayName('ru')).toBe('Russian')
+    expect(languageDisplayName('fr')).toBe('French')
+    expect(languageDisplayName('en')).toBe('')
+    expect(languageDisplayName('auto')).toBe('')
   })
 
   it('cleans French, Russian and Arabic tokens including tatweel and tashkeel', () => {
@@ -106,13 +115,15 @@ describe('Multi-language translation, word lookup, and RTL scripts', () => {
     expect(cleanWord('قَلْبِي؟')).toBe('قَلْبِي')
   })
 
-  it('counts syllables for Russian and Arabic words', () => {
+  it('counts syllables for Russian, Arabic, Hebrew and Japanese words', () => {
     expect(countSyllables('я')).toBe(1)
     expect(countSyllables('небо')).toBe(2)
     expect(countSyllables('голоса')).toBe(3)
     expect(countSyllables('حب')).toBe(1)
     expect(countSyllables('حبيبي')).toBe(3)
     expect(countSyllables('أسامينا')).toBe(4)
+    expect(countSyllables('שלום')).toBe(2)
+    expect(countSyllables('さくら')).toBe(3)
   })
 
   it('translates French, Russian, Arabic and mixed English batches and detects language', async () => {
