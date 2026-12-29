@@ -1,0 +1,151 @@
+name: Build a version
+
+# Runs automatically when a version tag (for example v1.0.0) is pushed or created
+# through a GitHub release. Checks the tag and the code, builds one immutable
+# Docker image for that commit, pushes it to GHCR, and creates the GitHub release
+# if it does not exist yet. Deploying it to production is a separate workflow,
+# "Deploy a version".
+
+run-name: Build ${{ github.ref_name }}
+
+on:
+  push:
+    tags: ['v*']
+
+concurrency:
+  group: build-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/elkhaligy/lune-web
+
+jobs:
+  tag:
+    name: Check the version tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - name: Read the version from the tag
+        id: version
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if ! [[ "$REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$REF_NAME' is not a version tag such as v1.0.0 or v1.0.0-rc.1."
+            exit 1
+          fi
+          version="${REF_NAME#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$version" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out the tagged commit
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read the commit of the tag
+        id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Require a release to be a commit on main
+        if: steps.version.outputs.prerelease == 'false'
+        env:
+          COMMIT: ${{ steps.commit.outputs.sha }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$COMMIT" origin/main; then
+            echo "::error::$TAG points at a commit that is not on main. Tag a commit on main, or use a pre-release tag such as v$VERSION-rc.1 to try a branch."
+            exit 1
+          fi
+
+  ci:
+    name: Check the code
+    needs: tag
+    uses: ./.github/workflows/check-code.yml
+
+  build:
+    name: Build and publish the image of the version
+    needs: [tag, ci]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      packages: write
+    env:
+      VERSION: ${{ needs.tag.outputs.version }}
+      PRERELEASE: ${{ needs.tag.outputs.prerelease }}
+      COMMIT: ${{ needs.tag.outputs.sha }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Check out the tagged commit
+        uses: actions/checkout@v4
+
+      - name: Sign in to the container registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Refuse to rebuild an existing version
+        run: |
+          if docker buildx imagetools inspect "$IMAGE:$VERSION" > /dev/null 2>&1; then
+            echo "::error::The image $IMAGE:$VERSION already exists. A version is built once and never replaced: tag a new version."
+            exit 1
+          fi
+
+      - name: Build and push the image
+        uses: docker/build-push-action@v6
+        with:
+          context: web
+          file: web/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ env.VERSION }}
+            ${{ env.IMAGE }}:sha-${{ env.COMMIT }}
+          labels: |
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.revision=${{ env.COMMIT }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "The release $TAG already exists, so its notes are left as they are."
+            exit 0
+          fi
+          flags=()
+          if [ "$PRERELEASE" = "true" ]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$TAG" --verify-tag --generate-notes --title "Lune Web $VERSION" "${flags[@]}"
+
+      - name: Say what to do next
+        run: |
+          {
+            echo "### Built Lune Web $VERSION"
+            echo
+            echo "Image: \`$IMAGE:$VERSION\` (also \`$IMAGE:sha-$COMMIT\`)"
+            echo
+            echo "**Next:** run **Deploy a version** with version \`$VERSION\` to point production at this build."
+          } >> "$GITHUB_STEP_SUMMARY"
