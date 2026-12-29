@@ -10,10 +10,14 @@ const SPOTIFY_SCOPES = [
 
 const CLIENT_ID_PATTERN = /^[a-f0-9]{32}$/i
 
+export function isValidClientId(raw: string): boolean {
+  return CLIENT_ID_PATTERN.test(raw.trim())
+}
+
 export function validateClientId(raw: string): string | null {
   const trimmed = raw.trim()
   if (!trimmed) return 'Paste your Spotify Client ID to continue.'
-  if (!CLIENT_ID_PATTERN.test(trimmed)) {
+  if (!isValidClientId(trimmed)) {
     return 'A Spotify Client ID is 32 letters and numbers from your Spotify Developer app.'
   }
   return null

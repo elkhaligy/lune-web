@@ -21,7 +21,11 @@ import {
   countSyllables,
   isWordTimed,
 } from '@/services/singingService'
-import { buildSpotifyAuthorizeUrl, validateClientId } from '@/services/spotifyAuthService'
+import {
+  buildSpotifyAuthorizeUrl,
+  isValidClientId,
+  validateClientId,
+} from '@/services/spotifyAuthService'
 import { comparableText } from '@/services/textComparisonService'
 import {
   countDistinctSongs,
@@ -327,6 +331,9 @@ describe('Words, palette, and Spotify auth', () => {
   })
 
   it('validates Spotify client IDs and builds PKCE authorize URLs', () => {
+    expect(isValidClientId('')).toBe(false)
+    expect(isValidClientId('too-short')).toBe(false)
+    expect(isValidClientId('a1b2c3d4e5f60718293a4b5c6d7e8f90')).toBe(true)
     expect(validateClientId('')).not.toBeNull()
     expect(validateClientId('too-short')).not.toBeNull()
     expect(validateClientId('a1b2c3d4e5f60718293a4b5c6d7e8f90')).toBeNull()
