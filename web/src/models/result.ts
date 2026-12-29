@@ -11,6 +11,8 @@ export interface AppFailure {
   readonly kind: AppFailureKind
   readonly message: string
   readonly statusCode?: number
+  readonly retryAfterSeconds?: number
+  readonly isQuotaExceeded?: boolean
 }
 
 export type Result<T> =
@@ -25,6 +27,21 @@ export function err<T = never>(
   kind: AppFailureKind,
   message: string,
   statusCode?: number,
+  details?: {
+    readonly retryAfterSeconds?: number
+    readonly isQuotaExceeded?: boolean
+  },
 ): Result<T> {
-  return { ok: false, failure: { kind, message, statusCode } }
+  return {
+    ok: false,
+    failure: {
+      kind,
+      message,
+      statusCode,
+      ...(details?.retryAfterSeconds !== undefined
+        ? { retryAfterSeconds: details.retryAfterSeconds }
+        : {}),
+      ...(details?.isQuotaExceeded ? { isQuotaExceeded: true } : {}),
+    },
+  }
 }

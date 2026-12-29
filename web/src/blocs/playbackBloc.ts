@@ -185,6 +185,11 @@ export const playbackBloc = create<PlaybackState>((set, get) => {
 
     if (findPlayback().mode !== 'spotify') return
     if (!result.ok) {
+      // During a transient Spotify 429 cooldown, keep the local interpolated clock
+      // and lyrics running undisturbed instead of replacing the screen with an error.
+      if (result.failure.kind === 'rateLimited' && get().screenData.track) {
+        return
+      }
       set((state) => ({
         uiState: {
           ...state.uiState,

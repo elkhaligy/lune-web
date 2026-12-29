@@ -84,7 +84,7 @@ export async function findSpotifyPlaylists(
 export async function findSpotifyPlaylistItems(
   playlistId: string,
   offset = 0,
-  limit = 50,
+  limit = 100,
 ): Promise<Result<PlaylistTracksPage>> {
   return withFreshToken((token) => fetchSpotifyPlaylistItems(token, playlistId, offset, limit))
 }

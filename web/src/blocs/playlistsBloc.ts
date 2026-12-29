@@ -1,7 +1,7 @@
 import { create } from 'zustand'
-import { nowMs } from '@/devices/clockDevice'
+import { nowMs, startTimeout } from '@/devices/clockDevice'
 import type { AuthMode } from '@/models/auth'
-import type { PlaylistSummary, PlaylistTrack } from '@/models/playlist'
+import type { PlaylistSummary, PlaylistTrack, PlaylistTrackMatch } from '@/models/playlist'
 import { findPlayback, watchTrack } from '@/repositories/playbackRepository'
 import {
   clearPlaylistCache,
@@ -9,6 +9,7 @@ import {
   findUserPlaylists,
   playFromPlaylist,
 } from '@/repositories/playlistRepository'
+import { filterPlaylistTracks } from '@/services/playlistSearchService'
 
 export type PlaylistsLoadStatus = 'idle' | 'loading' | 'loaded' | 'needsReconnect' | 'error'
 export type PlaylistTracksStatus =
@@ -18,6 +19,15 @@ export type PlaylistTracksStatus =
   | 'needsReconnect'
   | 'restricted'
   | 'error'
+export type PlaylistTrackScanStatus =
+  | 'idle'
+  | 'scanning'
+  | 'pausedRateLimit'
+  | 'pausedQuota'
+  | 'done'
+
+const SEARCH_SCAN_DEBOUNCE_MS = 250
+const SEARCH_SCAN_PACE_MS = 300
 
 interface PlaylistsState {
   screenData: {
@@ -25,6 +35,8 @@ interface PlaylistsState {
     nextPlaylistsOffset: number | null
     selectedPlaylist: PlaylistSummary | null
     tracks: PlaylistTrack[]
+    filteredTracks: PlaylistTrackMatch[]
+    totalTracksCount: number
     nextTracksOffset: number | null
     activeTrackId: string | null
   }
@@ -37,6 +49,9 @@ interface PlaylistsState {
     tracksError: string | null
     isLoadingMoreTracks: boolean
     filterQuery: string
+    trackSearchQuery: string
+    trackScanStatus: PlaylistTrackScanStatus
+    trackScanNotice: string | null
     playingUri: string | null
     playError: string | null
   }
@@ -50,6 +65,9 @@ interface PlaylistsState {
   backToPlaylists: () => void
   loadMoreTracks: () => Promise<void>
   setFilterQuery: (query: string) => void
+  setTrackSearchQuery: (query: string) => void
+  stopTrackScan: () => void
+  resumeTrackScan: () => void
   playPlaylist: (playlist: PlaylistSummary) => Promise<void>
   playTrack: (item: PlaylistTrack) => Promise<void>
   playSelectedPlaylist: () => Promise<void>
@@ -58,9 +76,147 @@ interface PlaylistsState {
 let currentMode: AuthMode | null = null
 let playlistsRequestId = 0
 let tracksRequestId = 0
+let scanEpoch = 0
 let stopTrackWatch: (() => void) | null = null
+let stopScanTimer: (() => void) | null = null
+
+function clearScanTimer(): void {
+  stopScanTimer?.()
+  stopScanTimer = null
+}
 
 export const playlistsBloc = create<PlaylistsState>((set, get) => {
+  const cancelScan = (
+    nextStatus: PlaylistTrackScanStatus = 'idle',
+    notice: string | null = null,
+  ) => {
+    scanEpoch++
+    clearScanTimer()
+    set((state) => ({
+      uiState: {
+        ...state.uiState,
+        trackScanStatus: nextStatus,
+        trackScanNotice: notice,
+      },
+    }))
+  }
+
+  const runNextScanStep = async (epoch: number) => {
+    clearScanTimer()
+    if (epoch !== scanEpoch) return
+
+    const mode = currentMode
+    const { selectedPlaylist, nextTracksOffset } = get().screenData
+    const { isOpen, trackSearchQuery, isLoadingMoreTracks } = get().uiState
+
+    if (!mode || !selectedPlaylist || !isOpen || !trackSearchQuery.trim()) {
+      cancelScan('idle', null)
+      return
+    }
+    if (nextTracksOffset === null) {
+      cancelScan('done', null)
+      return
+    }
+    if (isLoadingMoreTracks) {
+      stopScanTimer = startTimeout(SEARCH_SCAN_PACE_MS, () => {
+        void runNextScanStep(epoch)
+      })
+      return
+    }
+
+    set((state) => ({
+      uiState: { ...state.uiState, isLoadingMoreTracks: true },
+    }))
+
+    const result = await findPlaylistTracks(mode, selectedPlaylist.id, {
+      offset: nextTracksOffset,
+      snapshotId: selectedPlaylist.snapshotId,
+    })
+
+    if (epoch !== scanEpoch) {
+      if (get().screenData.selectedPlaylist?.id === selectedPlaylist.id) {
+        set((state) => ({
+          uiState: { ...state.uiState, isLoadingMoreTracks: false },
+        }))
+      }
+      return
+    }
+
+    if (!result.ok) {
+      if (result.failure.kind === 'rateLimited') {
+        const isQuota = Boolean(result.failure.isQuotaExceeded)
+        const notice = isQuota
+          ? 'Spotify app quota reached'
+          : result.failure.retryAfterSeconds
+            ? `Spotify limit · retry in ${result.failure.retryAfterSeconds}s`
+            : 'Spotify limit'
+        set((state) => ({
+          uiState: {
+            ...state.uiState,
+            isLoadingMoreTracks: false,
+            trackScanStatus: isQuota ? 'pausedQuota' : 'pausedRateLimit',
+            trackScanNotice: notice,
+          },
+        }))
+        return
+      }
+      set((state) => ({
+        uiState: {
+          ...state.uiState,
+          isLoadingMoreTracks: false,
+          trackScanStatus: 'idle',
+          trackScanNotice: result.failure.message,
+        },
+      }))
+      return
+    }
+
+    const latestQuery = get().uiState.trackSearchQuery
+    const nextFiltered = filterPlaylistTracks(result.data.items, latestQuery)
+    const finished = result.data.nextOffset === null
+
+    set((state) => ({
+      screenData: {
+        ...state.screenData,
+        tracks: result.data.items,
+        filteredTracks: nextFiltered,
+        totalTracksCount: result.data.total,
+        nextTracksOffset: result.data.nextOffset,
+      },
+      uiState: {
+        ...state.uiState,
+        isLoadingMoreTracks: false,
+        trackScanStatus: finished ? 'done' : 'scanning',
+        trackScanNotice: null,
+      },
+    }))
+
+    if (!finished && epoch === scanEpoch) {
+      stopScanTimer = startTimeout(SEARCH_SCAN_PACE_MS, () => {
+        void runNextScanStep(epoch)
+      })
+    }
+  }
+
+  const startScan = (delayMs: number) => {
+    const epoch = ++scanEpoch
+    clearScanTimer()
+    set((state) => ({
+      uiState: {
+        ...state.uiState,
+        trackScanStatus: 'scanning',
+        trackScanNotice: null,
+      },
+    }))
+    if (delayMs <= 0) {
+      void runNextScanStep(epoch)
+    } else {
+      stopScanTimer = startTimeout(delayMs, () => {
+        void runNextScanStep(epoch)
+      })
+    }
+  }
+
   const loadPlaylists = async (forceRefresh = false) => {
     const mode = currentMode
     if (!mode) return
@@ -111,6 +267,8 @@ export const playlistsBloc = create<PlaylistsState>((set, get) => {
       nextPlaylistsOffset: null,
       selectedPlaylist: null,
       tracks: [],
+      filteredTracks: [],
+      totalTracksCount: 0,
       nextTracksOffset: null,
       activeTrackId: null,
     },
@@ -123,6 +281,9 @@ export const playlistsBloc = create<PlaylistsState>((set, get) => {
       tracksError: null,
       isLoadingMoreTracks: false,
       filterQuery: '',
+      trackSearchQuery: '',
+      trackScanStatus: 'idle',
+      trackScanNotice: null,
       playingUri: null,
       playError: null,
     },
@@ -147,9 +308,11 @@ export const playlistsBloc = create<PlaylistsState>((set, get) => {
     close() {
       stopTrackWatch?.()
       stopTrackWatch = null
+      clearScanTimer()
       currentMode = null
       playlistsRequestId++
       tracksRequestId++
+      scanEpoch++
       clearPlaylistCache()
       set({
         screenData: {
@@ -157,6 +320,8 @@ export const playlistsBloc = create<PlaylistsState>((set, get) => {
           nextPlaylistsOffset: null,
           selectedPlaylist: null,
           tracks: [],
+          filteredTracks: [],
+          totalTracksCount: 0,
           nextTracksOffset: null,
           activeTrackId: null,
         },
@@ -169,6 +334,9 @@ export const playlistsBloc = create<PlaylistsState>((set, get) => {
           tracksError: null,
           isLoadingMoreTracks: false,
           filterQuery: '',
+          trackSearchQuery: '',
+          trackScanStatus: 'idle',
+          trackScanNotice: null,
           playingUri: null,
           playError: null,
         },
@@ -186,13 +354,16 @@ export const playlistsBloc = create<PlaylistsState>((set, get) => {
     },
 
     closeDrawer() {
+      if (get().uiState.trackScanStatus === 'scanning') {
+        cancelScan('idle', null)
+      }
       set((state) => ({
         uiState: { ...state.uiState, isOpen: false, playError: null },
       }))
     },
 
     async refreshPlaylists() {
-      clearPlaylistCache()
+      clearPlaylistCache({ includePersistent: true })
       const selected = get().screenData.selectedPlaylist
       if (selected) {
         await get().selectPlaylist(selected)
@@ -233,12 +404,16 @@ export const playlistsBloc = create<PlaylistsState>((set, get) => {
       const mode = currentMode
       if (!mode) return
       const requestId = ++tracksRequestId
+      scanEpoch++
+      clearScanTimer()
 
       set((state) => ({
         screenData: {
           ...state.screenData,
           selectedPlaylist: playlist,
           tracks: [],
+          filteredTracks: [],
+          totalTracksCount: playlist.trackCount ?? 0,
           nextTracksOffset: null,
         },
         uiState: {
@@ -246,11 +421,17 @@ export const playlistsBloc = create<PlaylistsState>((set, get) => {
           tracksStatus: 'loading',
           tracksError: null,
           isLoadingMoreTracks: false,
+          trackSearchQuery: '',
+          trackScanStatus: 'idle',
+          trackScanNotice: null,
           playError: null,
         },
       }))
 
-      const result = await findPlaylistTracks(mode, playlist.id, { offset: 0 })
+      const result = await findPlaylistTracks(mode, playlist.id, {
+        offset: 0,
+        snapshotId: playlist.snapshotId,
+      })
       if (requestId !== tracksRequestId) return
 
       if (!result.ok) {
@@ -270,33 +451,45 @@ export const playlistsBloc = create<PlaylistsState>((set, get) => {
         return
       }
 
+      const query = get().uiState.trackSearchQuery
       set((state) => ({
         screenData: {
           ...state.screenData,
           tracks: result.data.items,
+          filteredTracks: filterPlaylistTracks(result.data.items, query),
+          totalTracksCount: result.data.total,
           nextTracksOffset: result.data.nextOffset,
         },
         uiState: {
           ...state.uiState,
           tracksStatus: 'loaded',
           tracksError: null,
+          trackScanStatus: result.data.nextOffset === null ? 'done' : 'idle',
         },
       }))
     },
 
     backToPlaylists() {
       tracksRequestId++
+      scanEpoch++
+      clearScanTimer()
       set((state) => ({
         screenData: {
           ...state.screenData,
           selectedPlaylist: null,
           tracks: [],
+          filteredTracks: [],
+          totalTracksCount: 0,
           nextTracksOffset: null,
         },
         uiState: {
           ...state.uiState,
           tracksStatus: 'idle',
           tracksError: null,
+          isLoadingMoreTracks: false,
+          trackSearchQuery: '',
+          trackScanStatus: 'idle',
+          trackScanNotice: null,
           playError: null,
         },
       }))
@@ -319,6 +512,7 @@ export const playlistsBloc = create<PlaylistsState>((set, get) => {
       }))
       const result = await findPlaylistTracks(mode, selectedPlaylist.id, {
         offset: nextTracksOffset,
+        snapshotId: selectedPlaylist.snapshotId,
       })
       if (!result.ok) {
         set((state) => ({
@@ -330,13 +524,20 @@ export const playlistsBloc = create<PlaylistsState>((set, get) => {
         }))
         return
       }
+      const query = get().uiState.trackSearchQuery
       set((state) => ({
         screenData: {
           ...state.screenData,
           tracks: result.data.items,
+          filteredTracks: filterPlaylistTracks(result.data.items, query),
+          totalTracksCount: result.data.total,
           nextTracksOffset: result.data.nextOffset,
         },
-        uiState: { ...state.uiState, isLoadingMoreTracks: false },
+        uiState: {
+          ...state.uiState,
+          isLoadingMoreTracks: false,
+          trackScanStatus: result.data.nextOffset === null ? 'done' : state.uiState.trackScanStatus,
+        },
       }))
     },
 
@@ -344,6 +545,55 @@ export const playlistsBloc = create<PlaylistsState>((set, get) => {
       set((state) => ({
         uiState: { ...state.uiState, filterQuery: query },
       }))
+    },
+
+    setTrackSearchQuery(query: string) {
+      const { tracks, nextTracksOffset } = get().screenData
+      const { trackScanStatus } = get().uiState
+      const filtered = filterPlaylistTracks(tracks, query)
+
+      set((state) => ({
+        screenData: {
+          ...state.screenData,
+          filteredTracks: filtered,
+        },
+        uiState: {
+          ...state.uiState,
+          trackSearchQuery: query,
+        },
+      }))
+
+      if (!query.trim()) {
+        cancelScan(nextTracksOffset === null ? 'done' : 'idle', null)
+        return
+      }
+
+      if (nextTracksOffset === null) {
+        cancelScan('done', null)
+        return
+      }
+
+      // Keep an active scan or explicit rate-limit pause intact while typing.
+      if (
+        trackScanStatus === 'scanning' ||
+        trackScanStatus === 'pausedRateLimit' ||
+        trackScanStatus === 'pausedQuota'
+      ) {
+        return
+      }
+
+      startScan(SEARCH_SCAN_DEBOUNCE_MS)
+    },
+
+    stopTrackScan() {
+      cancelScan('idle', null)
+    },
+
+    resumeTrackScan() {
+      const { selectedPlaylist, nextTracksOffset } = get().screenData
+      const { trackSearchQuery } = get().uiState
+      if (!selectedPlaylist || nextTracksOffset === null || !trackSearchQuery.trim()) return
+      startScan(0)
     },
 
     async playPlaylist(playlist: PlaylistSummary) {
@@ -395,10 +645,15 @@ export const playlistsBloc = create<PlaylistsState>((set, get) => {
       const { selectedPlaylist, tracks } = get().screenData
       if (!selectedPlaylist) return
 
+      if (get().uiState.trackScanStatus === 'scanning') {
+        cancelScan('idle', null)
+      }
+
       set((state) => ({
         uiState: { ...state.uiState, playingUri: item.uri, playError: null },
       }))
 
+      // Always pass the full loaded track list so Liked Songs keeps natural queue order.
       const result = await playFromPlaylist(selectedPlaylist, {
         selected: item,
         loadedTracks: tracks,
@@ -424,6 +679,10 @@ export const playlistsBloc = create<PlaylistsState>((set, get) => {
     async playSelectedPlaylist() {
       const { selectedPlaylist, tracks } = get().screenData
       if (!selectedPlaylist) return
+
+      if (get().uiState.trackScanStatus === 'scanning') {
+        cancelScan('idle', null)
+      }
 
       set((state) => ({
         uiState: { ...state.uiState, playingUri: selectedPlaylist.uri, playError: null },
