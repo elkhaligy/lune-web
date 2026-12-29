@@ -28,3 +28,4 @@ cd web && npm run lint && npm test && npm run build
 |---|---|
 | Planning or rethinking a feature or screen | `plan-feature` |
 | Building or changing a feature | `implement-feature` |
+| Creating, naming, or reviewing GitHub workflows | `github-workflows` |
