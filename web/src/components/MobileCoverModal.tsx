@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { CoverArt } from '@/components/CoverArt'
+import { containsArabic, isRightToLeftText } from '@/models/textScript'
 import type { Track } from '@/models/track'
 
 interface MobileCoverModalProps {
@@ -73,8 +74,20 @@ export function MobileCoverModal({
         />
 
         <div className="w-full text-center">
-          <p className="font-display truncate text-xl text-white">{track?.title}</p>
-          <p className="mt-0.5 truncate text-sm text-white/65">{track?.artist}</p>
+          <p
+            dir={isRightToLeftText(track?.title ?? '') ? 'rtl' : 'ltr'}
+            className={`font-display truncate text-xl text-white ${
+              containsArabic(track?.title ?? '') ? 'font-display-arabic' : ''
+            }`}
+          >
+            {track?.title}
+          </p>
+          <p
+            dir={isRightToLeftText(track?.artist ?? '') ? 'rtl' : 'ltr'}
+            className="mt-0.5 truncate text-sm text-white/65"
+          >
+            {track?.artist}
+          </p>
         </div>
 
         <div className="w-full">{seekSlot}</div>

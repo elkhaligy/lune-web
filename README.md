@@ -4,7 +4,7 @@
 
 # Lune Web
 
-A Spotify client for learning any language from songs: synced lyrics with English translations, French word lookup, saved words and playlist browsing.
+A Spotify client for learning any language from songs: synced lyrics with English translations, multi-language word lookup, right-to-left Arabic lyrics and glow, saved words and playlist browsing.
 
 **[lune.elkhaligy.net](https://lune.elkhaligy.net)** · [Desktop app](https://github.com/elkhaligy/lune)
 

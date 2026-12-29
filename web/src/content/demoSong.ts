@@ -50,6 +50,7 @@ export const DEMO_PALETTE: CoverPalette = [
 export const DEMO_LYRICS: Lyrics = {
   isTimed: true,
   isTranslated: true,
+  language: 'fr',
   lines: [
     {
       text: 'Sous la lune claire, la ville respire doucement',

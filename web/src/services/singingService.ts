@@ -15,9 +15,11 @@ const LOOP_SLACK_SECONDS = 1.0
 const WORD_REGEX = /\S+/g
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u
 const NON_LETTER = /[^\p{L}]/gu
-const VOWELS = /[aeiouyàâäáéèêëíîïóôöúùûüœæ]+/g
+const LATIN_VOWELS = /[aeiouyàâäáéèêëíîïóôöúùûüœæ]+/g
+const CYRILLIC_VOWELS = /[аеёиоуыэюя]/g
+const ARABIC_LETTERS = /[\u0621-\u064A\u0671-\u06D3]/g
 const SILENT_ENDING = /[^aeiouyé]es?$/
-const PAUSE_ENDING = /[,;:.!?…]$/
+const PAUSE_ENDING = /[,;:.!?…،؛؟]$/
 
 interface WeightedWord {
   start: number
@@ -32,10 +34,21 @@ interface VoiceCurve {
   speeds: number[]
 }
 
-/** Vowel groups, leaving out the silent "e" that ends many French words. */
+/**
+ * Estimates spoken syllables for Latin (leaving out French silent "e"),
+ * Cyrillic (each vowel letter), and Arabic (roughly two letters per syllable).
+ */
 export function countSyllables(word: string): number {
-  const letters = word.toLowerCase().replace(NON_LETTER, '')
-  let count = (letters.match(VOWELS) ?? []).length
+  const letters = word.replaceAll('\u0640', '').toLowerCase().replace(NON_LETTER, '')
+  const arabicMatches = letters.match(ARABIC_LETTERS)
+  if (arabicMatches && arabicMatches.length > 0) {
+    return Math.max(Math.floor((arabicMatches.length + 1) / 2), 1)
+  }
+  const cyrillicMatches = letters.match(CYRILLIC_VOWELS)
+  if (cyrillicMatches && cyrillicMatches.length > 0) {
+    return cyrillicMatches.length
+  }
+  let count = (letters.match(LATIN_VOWELS) ?? []).length
   if (count > 1 && SILENT_ENDING.test(letters)) count--
   return Math.max(count, 1)
 }

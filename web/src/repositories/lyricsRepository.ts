@@ -3,8 +3,8 @@ import type { Lyrics } from '@/models/lyrics'
 import type { Result } from '@/models/result'
 import { readLocalJson, removeLocalKey, writeLocalJson } from '@/storage/browserStorage'
 
-const LYRICS_PREFIX = 'lune:lyrics:v1:'
-const LYRICS_INDEX_KEY = 'lune:lyrics:index:v1'
+const LYRICS_PREFIX = 'lune:lyrics:v2:'
+const LYRICS_INDEX_KEY = 'lune:lyrics:index:v2'
 const MAX_CACHED_TRACKS = 80
 
 function touchCacheIndex(trackId: string): void {

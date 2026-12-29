@@ -1,4 +1,5 @@
 import type { Result } from '@/models/result'
+import { inferWordSourceLanguage } from '@/models/textScript'
 import {
   cleanWord,
   type SavedWord,
@@ -7,13 +8,16 @@ import {
 } from '@/models/word'
 import { translateText } from '@/repositories/translationRepository'
 
-const WORD_LANGUAGE = 'fr'
 const MEANING_LANGUAGE = 'en'
 
 export { cleanWord }
 
-export async function lookUpFrenchWord(word: string): Promise<Result<string>> {
-  const result = await translateText(word, MEANING_LANGUAGE, WORD_LANGUAGE)
+export async function lookUpWordMeaning(
+  word: string,
+  songLanguage = '',
+): Promise<Result<string>> {
+  const sourceLanguage = inferWordSourceLanguage(word, songLanguage)
+  const result = await translateText(word, MEANING_LANGUAGE, sourceLanguage)
   if (!result.ok) return result
   return { ok: true, data: result.data.text.trim() }
 }

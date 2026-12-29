@@ -26,7 +26,7 @@ import {
   formatWordsExport,
   groupWordsBySong,
   hasOccurrenceForContext,
-  lookUpFrenchWord,
+  lookUpWordMeaning,
   removeWordFromList,
   toggleWordInList,
 } from '@/services/wordService'
@@ -58,6 +58,7 @@ interface WordsState {
     lineStartSeconds: number | null,
     anchor: WordAnchor,
     pausesSong: boolean,
+    songLanguage?: string,
   ) => Promise<void>
   closeLookup: () => void
   toggleSaveActiveWord: () => void
@@ -152,7 +153,7 @@ export const wordsBloc = create<WordsState>((set, get) => ({
     stopExportTimer = null
   },
 
-  async lookUpWord(token, line, lineStartSeconds, anchor, pausesSong) {
+  async lookUpWord(token, line, lineStartSeconds, anchor, pausesSong, songLanguage = '') {
     const word = cleanWord(token)
     if (!word) return
     const requestId = ++lookupRequestId
@@ -203,7 +204,7 @@ export const wordsBloc = create<WordsState>((set, get) => ({
 
     if (saved) return
 
-    const result = await lookUpFrenchWord(word)
+    const result = await lookUpWordMeaning(word, songLanguage)
     if (requestId !== lookupRequestId) return
 
     set((state) => {

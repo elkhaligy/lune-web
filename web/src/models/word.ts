@@ -45,9 +45,15 @@ export interface ActiveWordLookup {
 }
 
 const ELISION = /^(?:l|d|j|m|t|s|c|n|qu)['’]/
-const EDGES = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu
+// Preserve trailing combining marks (such as Arabic tashkeel) while stripping
+// surrounding punctuation.
+const EDGES = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}\p{Mn}]+$/gu
 
 /** The dictionary word in a piece of a lyric line: "L'été," becomes "été". */
 export function cleanWord(token: string): string {
-  return token.toLowerCase().replace(EDGES, '').replace(ELISION, '')
+  return token
+    .replaceAll('\u0640', '')
+    .toLowerCase()
+    .replace(EDGES, '')
+    .replace(ELISION, '')
 }

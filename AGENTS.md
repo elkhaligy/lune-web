@@ -1,6 +1,6 @@
 # Lune Web
 
-Standalone web companion for Lune: synced Spotify lyrics with English translations, French word lookup, saved words, and Spotify playlist browsing.
+Standalone web companion for Lune: synced Spotify lyrics with English translations, multi-language word lookup (French, Russian, Arabic and more), Arabic RTL lyrics and singing glow, saved words, and Spotify playlist browsing.
 
 `CLAUDE.md` symlinks to this file.
 

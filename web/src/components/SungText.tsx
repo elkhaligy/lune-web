@@ -1,4 +1,5 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { containsArabic, isRightToLeftText } from '@/models/textScript'
 import type { WordAnchor } from '@/models/word'
 
 interface SungTextProps {
@@ -18,14 +19,14 @@ interface TextSegment {
   isWord: boolean
 }
 
-interface VisualRow {
+export interface VisualRow {
   top: number
   height: number
   width: number
   left: number
 }
 
-interface WordBox {
+export interface WordBox {
   start: number
   end: number
   left: number
@@ -33,7 +34,7 @@ interface WordBox {
   rowIndex: number
 }
 
-interface MeasuredLayout {
+export interface MeasuredLayout {
   width: number
   height: number
   fontSize: number
@@ -67,16 +68,18 @@ function splitSegments(text: string): TextSegment[] {
 /**
  * Maps `share` (0..1 letter share from Lune's syllable/word-timing algorithm)
  * to the exact pixel coordinate of that letter inside the measured word boxes,
- * matching Flutter's `SungText` caret interpolation across wrapped rows.
+ * sweeping left-to-right for LTR and right-to-left for RTL across wrapped rows.
  */
-function locateVoice(
+export function locateVoice(
   layout: MeasuredLayout,
   textLength: number,
   share: number,
+  isRtl = false,
 ): { rowIndex: number; x: number; rowCenterY: number } {
   const { rows, wordBoxes } = layout
   if (rows.length === 0 || wordBoxes.length === 0 || textLength <= 0) {
-    return { rowIndex: 0, x: share * layout.width, rowCenterY: layout.height / 2 }
+    const x = isRtl ? layout.width * (1 - share) : share * layout.width
+    return { rowIndex: 0, x, rowCenterY: layout.height / 2 }
   }
 
   const letterPos = share * textLength
@@ -84,10 +87,12 @@ function locateVoice(
     const row = rows[rowIndex] ?? rows[0]
     return { rowIndex, x, rowCenterY: row.top + row.height / 2 }
   }
+  const startOf = (box: WordBox) => (isRtl ? box.right : box.left)
+  const endOf = (box: WordBox) => (isRtl ? box.left : box.right)
 
   const first = wordBoxes[0]
   if (letterPos <= first.start) {
-    return atRow(first.rowIndex, first.left)
+    return atRow(first.rowIndex, startOf(first))
   }
 
   for (let i = 0; i < wordBoxes.length; i++) {
@@ -95,7 +100,9 @@ function locateVoice(
     if (letterPos <= box.end) {
       const span = Math.max(1, box.end - box.start)
       const f = Math.max(0, Math.min(1, (letterPos - box.start) / span))
-      return atRow(box.rowIndex, box.left + (box.right - box.left) * f)
+      const startX = startOf(box)
+      const endX = endOf(box)
+      return atRow(box.rowIndex, startX + (endX - startX) * f)
     }
 
     const next = wordBoxes[i + 1]
@@ -103,21 +110,41 @@ function locateVoice(
       const gap = Math.max(1, next.start - box.end)
       const f = Math.max(0, Math.min(1, (letterPos - box.end) / gap))
       if (next.rowIndex === box.rowIndex) {
-        return atRow(box.rowIndex, box.right + (next.left - box.right) * f)
+        const fromX = endOf(box)
+        const toX = startOf(next)
+        return atRow(box.rowIndex, fromX + (toX - fromX) * f)
       }
-      return f < 0.5 ? atRow(box.rowIndex, box.right) : atRow(next.rowIndex, next.left)
+      return f < 0.5 ? atRow(box.rowIndex, endOf(box)) : atRow(next.rowIndex, startOf(next))
     }
   }
 
   const last = wordBoxes[wordBoxes.length - 1]
-  return atRow(last.rowIndex, last.right)
+  return atRow(last.rowIndex, endOf(last))
+}
+
+/**
+ * Builds the CSS linear-gradient mask revealing sung text along the line's
+ * reading direction (`90deg` left-to-right for LTR, `270deg` right-to-left for RTL).
+ */
+export function buildSungRowMask(params: {
+  voiceX: number
+  containerWidth: number
+  edgePx: number
+  share: number
+  isRtl: boolean
+}): string {
+  const { voiceX, containerWidth, edgePx, share, isRtl } = params
+  const angle = isRtl ? '270deg' : '90deg'
+  const progressFromEdge = isRtl ? containerWidth - voiceX : voiceX
+  const fromPx = progressFromEdge - edgePx * (1 - share)
+  return `linear-gradient(${angle}, #fff 0px, #fff ${Math.max(0, fromPx).toFixed(2)}px, rgba(255,255,255,0.69) ${(fromPx + edgePx * 0.45).toFixed(2)}px, rgba(255,255,255,0) ${(fromPx + edgePx).toFixed(2)}px)`
 }
 
 /**
  * Exact web port of Lune's `SungText` (`sung_text.dart`):
  * 1. Base unsung text (`rgba(255,255,255,0.42)`) + saved-word underlines.
  * 2. Lit white text masked row-by-row with a continuous `1.1 * fontSize` soft
- *    gradient edge sliding pixel-by-pixel with the voice.
+ *    gradient edge sliding pixel-by-pixel with the voice (LTR or RTL).
  * 3. ONE continuous traveling radial-ellipse light halo (`2.8 * fontSize` wide)
  *    isolated to the active visual row so words above/below never light up.
  */
@@ -131,6 +158,8 @@ export const SungText = memo(function SungText({
   onWordTap,
 }: SungTextProps) {
   const segments = useMemo(() => splitSegments(text), [text])
+  const isRtl = isRightToLeftText(text)
+  const isArabic = containsArabic(text)
   const containerRef = useRef<HTMLDivElement>(null)
   const wordRefs = useRef<Array<HTMLSpanElement | null>>([])
   const [layout, setLayout] = useState<MeasuredLayout | null>(null)
@@ -208,7 +237,7 @@ export const SungText = memo(function SungText({
       }
 
       const firstRowHeight = rowMap[0]?.height ?? 38
-      const fontSize = Math.max(20, firstRowHeight / 1.24)
+      const fontSize = Math.max(20, firstRowHeight / (isArabic ? 1.4 : 1.24))
 
       setLayout({
         width: container.offsetWidth,
@@ -224,7 +253,7 @@ export const SungText = memo(function SungText({
     const observer = new ResizeObserver(measure)
     observer.observe(container)
     return () => observer.disconnect()
-  }, [segments, isCurrent])
+  }, [segments, isCurrent, isArabic])
 
   const triggerLookup = (
     event: MouseEvent<HTMLSpanElement>,
@@ -242,7 +271,7 @@ export const SungText = memo(function SungText({
 
   const share = isCurrent ? Math.max(0, Math.min(1, sungShare)) : isPast ? 1 : 0
   const showActiveLayers = isCurrent && share > 0 && share < 1 && layout !== null
-  const voice = showActiveLayers ? locateVoice(layout, text.length, share) : null
+  const voice = showActiveLayers ? locateVoice(layout, text.length, share, isRtl) : null
 
   const edgePx = (layout?.fontSize ?? 31) * EDGE_PER_FONT_SIZE
   const glowHalfW = ((layout?.fontSize ?? 31) * GLOW_WIDTH_PER_FONT_SIZE) / 2
@@ -250,7 +279,13 @@ export const SungText = memo(function SungText({
   const glowOpacity = Math.max(0, Math.min(1, Math.min(share, 1 - share) * 8))
 
   return (
-    <div ref={containerRef} className="font-display relative inline-block w-full">
+    <div
+      ref={containerRef}
+      dir={isRtl ? 'rtl' : 'ltr'}
+      className={`font-display relative inline-block w-full ${isArabic ? 'font-display-arabic' : ''} ${
+        isRtl ? 'text-right' : 'text-left'
+      }`}
+    >
       {/* Layer 1: Base text (unsung or fully lit when not mid-line) + interactive word targets */}
       <div
         className="relative"
@@ -306,10 +341,15 @@ export const SungText = memo(function SungText({
           {layout.rows.map((row, rowIdx) => {
             if (rowIdx > voice.rowIndex) return null
             const isPastRow = rowIdx < voice.rowIndex
-            const fromPx = voice.x - edgePx * (1 - share)
             const mask = isPastRow
               ? undefined
-              : `linear-gradient(90deg, #fff 0px, #fff ${Math.max(0, fromPx).toFixed(2)}px, rgba(255,255,255,0.69) ${(fromPx + edgePx * 0.45).toFixed(2)}px, rgba(255,255,255,0) ${(fromPx + edgePx).toFixed(2)}px)`
+              : buildSungRowMask({
+                  voiceX: voice.x,
+                  containerWidth: layout.width,
+                  edgePx,
+                  share,
+                  isRtl,
+                })
 
             return (
               <div
@@ -321,7 +361,15 @@ export const SungText = memo(function SungText({
                   WebkitMaskImage: mask,
                 }}
               >
-                {text}
+                {segments.map((segment, index) =>
+                  segment.isWord ? (
+                    <span key={index} className="inline-block">
+                      {segment.value}
+                    </span>
+                  ) : (
+                    <span key={index}>{segment.value}</span>
+                  ),
+                )}
               </div>
             )
           })}

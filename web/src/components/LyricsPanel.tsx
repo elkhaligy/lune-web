@@ -3,6 +3,7 @@ import { RefreshCw, Sparkles } from 'lucide-react'
 import { LineWaveEngine } from '@/components/lineWave'
 import { SungText } from '@/components/SungText'
 import type { LyricLine, Lyrics, SingingState } from '@/models/lyrics'
+import { isRightToLeftText } from '@/models/textScript'
 import type { WordAnchor } from '@/models/word'
 
 interface LyricsPanelProps {
@@ -100,6 +101,7 @@ const LyricRow = memo(function LyricRow({
   const scale = isCurrent || !isTimed ? 1 : 0.86
   const shouldPromote = distance === null || distance <= PROMOTE_WINDOW
   const displayText = line.text.trim() ? line.text : '♪'
+  const isRtl = isRightToLeftText(displayText)
 
   const setRowEl = useCallback(
     (el: HTMLDivElement | null) => {
@@ -144,7 +146,7 @@ const LyricRow = memo(function LyricRow({
         }}
       >
         <div
-          className="lune-animated origin-left"
+          className={`lune-animated ${isRtl ? 'origin-right' : 'origin-left'}`}
           style={{
             transform: `translate3d(0, 0, 0) scale(${scale})`,
             backfaceVisibility: 'hidden',
@@ -155,7 +157,7 @@ const LyricRow = memo(function LyricRow({
                 : 'transform 500ms cubic-bezier(0.2, 0.9, 0.2, 1)',
           }}
         >
-          <div className="flex items-start gap-2.5">
+          <div className={`flex items-start gap-2.5 ${isRtl ? 'flex-row-reverse' : ''}`}>
             <div className="w-full text-[28px] leading-[1.22] sm:text-[30px] lg:text-[31px]">
               <SungText
                 text={displayText}
@@ -180,7 +182,10 @@ const LyricRow = memo(function LyricRow({
           {/* Keeps its layout height so hiding/showing English never shifts lines */}
           {line.translation && (
             <p
-              className="mt-2 text-[17px] leading-[1.35] font-medium text-white/78 sm:text-[18px] lg:text-[20px]"
+              dir={isRightToLeftText(line.translation) ? 'rtl' : 'ltr'}
+              className={`mt-2 text-[17px] leading-[1.35] font-medium text-white/78 sm:text-[18px] lg:text-[20px] ${
+                isRtl ? 'text-right' : 'text-left'
+              }`}
               style={{
                 opacity: showTranslation || isHovered ? 1 : 0,
                 transition: reducedMotion ? 'none' : 'opacity 300ms ease-out',
@@ -397,7 +402,7 @@ export function LyricsPanel({
         ref={containerRef}
         onWheel={handleManualScroll}
         onTouchMove={handleManualScroll}
-        className="lune-scroll relative flex-1 overflow-y-auto pl-6 pr-5 lg:pl-14 lg:pr-7"
+        className="lune-scroll relative flex-1 overflow-y-auto px-6 lg:px-14"
         style={{
           maskImage:
             'linear-gradient(to bottom, transparent 0%, black 12%, black 84%, transparent 100%)',
