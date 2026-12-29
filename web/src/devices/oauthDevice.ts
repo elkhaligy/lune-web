@@ -70,3 +70,12 @@ export async function copyToClipboard(text: string): Promise<boolean> {
     return false
   }
 }
+
+export async function readFromClipboard(): Promise<string | null> {
+  try {
+    const text = await navigator.clipboard.readText()
+    return text.trim() || null
+  } catch {
+    return null
+  }
+}

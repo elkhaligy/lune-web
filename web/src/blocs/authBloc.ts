@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { startTimeout } from '@/devices/clockDevice'
+import { prefersReducedMotion, watchReducedMotion } from '@/devices/motionDevice'
 import {
   clearOAuthCallbackParams,
   computeCodeChallenge,
@@ -7,6 +8,7 @@ import {
   generateCodeVerifier,
   getRedirectUri,
   isLocalhostOrigin,
+  readFromClipboard,
   readOAuthCallbackParams,
   redirectFromLocalhostToLoopback,
   redirectTo,
@@ -23,7 +25,11 @@ import {
   savePendingPkce,
 } from '@/repositories/authRepository'
 import { completeSpotifyLogin } from '@/repositories/spotifyRepository'
-import { buildSpotifyAuthorizeUrl, validateClientId } from '@/services/spotifyAuthService'
+import {
+  buildSpotifyAuthorizeUrl,
+  isValidClientId,
+  validateClientId,
+} from '@/services/spotifyAuthService'
 
 export type AuthStatus = 'booting' | 'setup' | 'authenticating' | 'connected'
 
@@ -40,9 +46,12 @@ interface AuthState {
     status: AuthStatus
     error: string | null
     copiedRedirect: boolean
+    isClientIdValid: boolean
+    reducedMotion: boolean
   }
   open: () => Promise<void>
   setClientId: (clientId: string) => void
+  pasteClientId: () => Promise<boolean>
   copyRedirectUri: () => Promise<void>
   connectSpotify: () => Promise<void>
   startDemo: () => void
@@ -50,6 +59,7 @@ interface AuthState {
 }
 
 let stopCopyTimer: (() => void) | null = null
+let stopMotionWatch: (() => void) | null = null
 
 export const authBloc = create<AuthState>((set, get) => ({
   screenData: {
@@ -64,6 +74,8 @@ export const authBloc = create<AuthState>((set, get) => ({
     status: 'booting',
     error: null,
     copiedRedirect: false,
+    isClientIdValid: false,
+    reducedMotion: false,
   },
 
   async open() {
@@ -71,17 +83,28 @@ export const authBloc = create<AuthState>((set, get) => ({
     const redirectUri = getRedirectUri()
     const isLocalhost = isLocalhostOrigin()
     const savedClientId = findSavedClientId()
+    const reducedMotion = prefersReducedMotion()
+    const validSaved = isValidClientId(savedClientId)
 
-    set({
+    stopMotionWatch?.()
+    stopMotionWatch = watchReducedMotion((nextReduced) => {
+      set((state) => ({
+        uiState: { ...state.uiState, reducedMotion: nextReduced },
+      }))
+    })
+
+    set((state) => ({
       screenData: { redirectUri, isLocalhost, mode: null },
       formInput: { clientId: savedClientId },
-    })
+      uiState: { ...state.uiState, isClientIdValid: validSaved, reducedMotion },
+    }))
 
     const callback = readOAuthCallbackParams()
     if (callback.error) {
       clearOAuthCallbackParams()
-      set({
+      set((state) => ({
         uiState: {
+          ...state.uiState,
           status: 'setup',
           error:
             callback.error === 'access_denied'
@@ -89,7 +112,7 @@ export const authBloc = create<AuthState>((set, get) => ({
               : `Spotify returned an error: ${callback.error}`,
           copiedRedirect: false,
         },
-      })
+      }))
       return
     }
 
@@ -97,18 +120,19 @@ export const authBloc = create<AuthState>((set, get) => ({
       const pending = consumePendingPkce()
       clearOAuthCallbackParams()
       if (!pending) {
-        set({
+        set((state) => ({
           uiState: {
+            ...state.uiState,
             status: 'setup',
             error: 'Sign-in session expired before returning from Spotify. Please try again.',
             copiedRedirect: false,
           },
-        })
+        }))
         return
       }
-      set({
-        uiState: { status: 'authenticating', error: null, copiedRedirect: false },
-      })
+      set((state) => ({
+        uiState: { ...state.uiState, status: 'authenticating', error: null, copiedRedirect: false },
+      }))
       const result = await completeSpotifyLogin({
         clientId: pending.clientId,
         code: callback.code,
@@ -116,18 +140,19 @@ export const authBloc = create<AuthState>((set, get) => ({
         redirectUri,
       })
       if (!result.ok) {
-        set({
+        set((state) => ({
           uiState: {
+            ...state.uiState,
             status: 'setup',
             error: result.failure.message,
             copiedRedirect: false,
           },
-        })
+        }))
         return
       }
       set((state) => ({
         screenData: { ...state.screenData, mode: 'spotify' },
-        uiState: { status: 'connected', error: null, copiedRedirect: false },
+        uiState: { ...state.uiState, status: 'connected', error: null, copiedRedirect: false },
       }))
       return
     }
@@ -137,29 +162,40 @@ export const authBloc = create<AuthState>((set, get) => ({
     if (mode === 'demo') {
       set((state) => ({
         screenData: { ...state.screenData, mode: 'demo' },
-        uiState: { status: 'connected', error: null, copiedRedirect: false },
+        uiState: { ...state.uiState, status: 'connected', error: null, copiedRedirect: false },
       }))
       return
     }
     if (session) {
       set((state) => ({
         screenData: { ...state.screenData, mode: 'spotify' },
-        uiState: { status: 'connected', error: null, copiedRedirect: false },
+        uiState: { ...state.uiState, status: 'connected', error: null, copiedRedirect: false },
       }))
       return
     }
 
-    set({
-      uiState: { status: 'setup', error: null, copiedRedirect: false },
-    })
+    set((state) => ({
+      uiState: { ...state.uiState, status: 'setup', error: null, copiedRedirect: false },
+    }))
   },
 
   setClientId(clientId: string) {
     saveClientId(clientId)
     set((state) => ({
       formInput: { clientId },
-      uiState: { ...state.uiState, error: null },
+      uiState: {
+        ...state.uiState,
+        error: null,
+        isClientIdValid: isValidClientId(clientId),
+      },
     }))
+  },
+
+  async pasteClientId() {
+    const pasted = await readFromClipboard()
+    if (!pasted) return false
+    get().setClientId(pasted)
+    return true
   },
 
   async copyRedirectUri() {
@@ -209,7 +245,7 @@ export const authBloc = create<AuthState>((set, get) => ({
     saveAuthMode('demo')
     set((state) => ({
       screenData: { ...state.screenData, mode: 'demo' },
-      uiState: { status: 'connected', error: null, copiedRedirect: false },
+      uiState: { ...state.uiState, status: 'connected', error: null, copiedRedirect: false },
     }))
   },
 
@@ -217,7 +253,7 @@ export const authBloc = create<AuthState>((set, get) => ({
     clearSession()
     set((state) => ({
       screenData: { ...state.screenData, mode: null },
-      uiState: { status: 'setup', error: null, copiedRedirect: false },
+      uiState: { ...state.uiState, status: 'setup', error: null, copiedRedirect: false },
     }))
   },
 }))
