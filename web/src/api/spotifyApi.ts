@@ -1,3 +1,8 @@
+import {
+  getSpotifyRateLimitState,
+  recordSpotifyRateLimit,
+  recordSpotifySuccess,
+} from '@/api/spotifyRateLimit'
 import type { SpotifySession } from '@/models/auth'
 import type {
   PlaylistPage,
@@ -11,6 +16,33 @@ import type { PlaybackSnapshot, Track } from '@/models/track'
 
 const ACCOUNTS_TOKEN_URL = 'https://accounts.spotify.com/api/token'
 const API_BASE = 'https://api.spotify.com/v1'
+const PLAYLIST_ITEMS_FIELDS =
+  'total,next,items(is_local,item(id,uri,name,type,duration_ms,artists(name),album(name,images)),track(id,uri,name,type,duration_ms,artists(name),album(name,images)))'
+
+function activeCooldownFailure<T = never>(message: string): Result<T> | null {
+  const limit = getSpotifyRateLimitState()
+  if (!limit.active) return null
+  return err('rateLimited', message, 429, {
+    retryAfterSeconds: limit.retryAfterSeconds,
+    isQuotaExceeded: limit.isQuotaExceeded,
+  })
+}
+
+async function handleRateLimitResponse<T = never>(
+  response: Response,
+  message: string,
+): Promise<Result<T>> {
+  const retryAfterHeader = response.headers.get('Retry-After')
+  const bodyText = await response.text().catch(() => '')
+  const recorded = recordSpotifyRateLimit({ retryAfterHeader, bodyText })
+  const displayMessage = recorded.isQuotaExceeded
+    ? 'Spotify app quota reached. Try again later.'
+    : message
+  return err('rateLimited', displayMessage, 429, {
+    retryAfterSeconds: recorded.retryAfterSeconds,
+    isQuotaExceeded: recorded.isQuotaExceeded,
+  })
+}
 
 interface SpotifyTokenPayload {
   access_token?: string
@@ -56,6 +88,7 @@ interface SpotifyPlaylistsPayload {
     id?: string
     name?: string
     uri?: string
+    snapshot_id?: string | null
     images?: SpotifyImagePayload[] | null
     owner?: { display_name?: string | null; id?: string }
     tracks?: { total?: number }
@@ -173,12 +206,18 @@ export async function refreshSpotifyToken(params: {
 export async function fetchSpotifyPlayback(
   accessToken: string,
 ): Promise<Result<PlaybackSnapshot>> {
+  const cooldown = activeCooldownFailure<PlaybackSnapshot>(
+    'Spotify rate limit reached. Slowing down…',
+  )
+  if (cooldown) return cooldown
+
   try {
     const response = await fetch(`${API_BASE}/me/player`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     })
 
     if (response.status === 204) {
+      recordSpotifySuccess()
       return ok({
         isDeviceActive: false,
         track: null,
@@ -200,12 +239,13 @@ export async function fetchSpotifyPlayback(
       )
     }
     if (response.status === 429) {
-      return err('rateLimited', 'Spotify rate limit reached. Slowing down…', 429)
+      return handleRateLimitResponse(response, 'Spotify rate limit reached. Slowing down…')
     }
     if (!response.ok) {
       return err('unknown', `Spotify returned status ${response.status}.`, response.status)
     }
 
+    recordSpotifySuccess()
     const payload = (await response.json()) as SpotifyPlayerPayload
     const isAd = payload.currently_playing_type === 'ad'
     const item = payload.item
@@ -253,6 +293,11 @@ export async function fetchSpotifyPlaylists(
   offset = 0,
   limit = 50,
 ): Promise<Result<PlaylistPage>> {
+  const cooldown = activeCooldownFailure<PlaylistPage>(
+    'Spotify rate limit reached. Try again in a moment.',
+  )
+  if (cooldown) return cooldown
+
   try {
     const response = await fetch(
       `${API_BASE}/me/playlists?limit=${limit}&offset=${offset}`,
@@ -269,12 +314,16 @@ export async function fetchSpotifyPlaylists(
       )
     }
     if (response.status === 429) {
-      return err('rateLimited', 'Spotify rate limit reached. Try again in a moment.', 429)
+      return handleRateLimitResponse(
+        response,
+        'Spotify rate limit reached. Try again in a moment.',
+      )
     }
     if (!response.ok) {
       return err('unknown', `Could not load playlists (${response.status}).`, response.status)
     }
 
+    recordSpotifySuccess()
     const payload = (await response.json()) as SpotifyPlaylistsPayload
     const rawItems = payload.items ?? []
     const items: PlaylistSummary[] = []
@@ -288,6 +337,7 @@ export async function fetchSpotifyPlaylists(
         ownerName: entry.owner?.display_name?.trim() || entry.owner?.id || '',
         trackCount: entry.items?.total ?? entry.tracks?.total ?? null,
         isLikedSongs: false,
+        snapshotId: entry.snapshot_id ?? null,
       })
     }
 
@@ -303,12 +353,18 @@ export async function fetchSpotifyPlaylistItems(
   accessToken: string,
   playlistId: string,
   offset = 0,
-  limit = 50,
+  limit = 100,
 ): Promise<Result<PlaylistTracksPage>> {
+  const cooldown = activeCooldownFailure<PlaylistTracksPage>(
+    'Spotify rate limit reached. Try again in a moment.',
+  )
+  if (cooldown) return cooldown
+
   try {
     const query = new URLSearchParams({
       limit: String(limit),
       offset: String(offset),
+      fields: PLAYLIST_ITEMS_FIELDS,
     })
     const response = await fetch(
       `${API_BASE}/playlists/${encodeURIComponent(playlistId)}/items?${query.toString()}`,
@@ -332,12 +388,16 @@ export async function fetchSpotifyPlaylistItems(
       )
     }
     if (response.status === 429) {
-      return err('rateLimited', 'Spotify rate limit reached. Try again in a moment.', 429)
+      return handleRateLimitResponse(
+        response,
+        'Spotify rate limit reached. Try again in a moment.',
+      )
     }
     if (!response.ok) {
       return err('unknown', `Could not load playlist tracks (${response.status}).`, response.status)
     }
 
+    recordSpotifySuccess()
     const payload = (await response.json()) as SpotifyPlaylistItemsPayload
     const rawItems = payload.items ?? []
     const items: PlaylistTrack[] = []
@@ -368,6 +428,11 @@ export async function fetchSpotifyLikedTracks(
   offset = 0,
   limit = 50,
 ): Promise<Result<PlaylistTracksPage>> {
+  const cooldown = activeCooldownFailure<PlaylistTracksPage>(
+    'Spotify rate limit reached. Try again in a moment.',
+  )
+  if (cooldown) return cooldown
+
   try {
     const response = await fetch(
       `${API_BASE}/me/tracks?limit=${limit}&offset=${offset}`,
@@ -384,12 +449,16 @@ export async function fetchSpotifyLikedTracks(
       )
     }
     if (response.status === 429) {
-      return err('rateLimited', 'Spotify rate limit reached. Try again in a moment.', 429)
+      return handleRateLimitResponse(
+        response,
+        'Spotify rate limit reached. Try again in a moment.',
+      )
     }
     if (!response.ok) {
       return err('unknown', `Could not load Liked Songs (${response.status}).`, response.status)
     }
 
+    recordSpotifySuccess()
     const payload = (await response.json()) as SpotifyPlaylistItemsPayload
     const rawItems = payload.items ?? []
     const items: PlaylistTrack[] = []
@@ -417,6 +486,11 @@ export async function fetchSpotifyLikedTracks(
 export async function fetchSpotifyDevices(
   accessToken: string,
 ): Promise<Result<SpotifyDevice[]>> {
+  const cooldown = activeCooldownFailure<SpotifyDevice[]>(
+    'Spotify rate limit reached. Try again in a moment.',
+  )
+  if (cooldown) return cooldown
+
   try {
     const response = await fetch(`${API_BASE}/me/player/devices`, {
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -424,9 +498,16 @@ export async function fetchSpotifyDevices(
     if (response.status === 401) {
       return err('unauthorized', 'Spotify session expired.', 401)
     }
+    if (response.status === 429) {
+      return handleRateLimitResponse(
+        response,
+        'Spotify rate limit reached. Try again in a moment.',
+      )
+    }
     if (!response.ok) {
       return err('unknown', `Could not check Spotify devices (${response.status}).`, response.status)
     }
+    recordSpotifySuccess()
     const payload = (await response.json()) as SpotifyDevicesPayload
     const devices: SpotifyDevice[] = []
     for (const device of payload.devices ?? []) {
@@ -454,6 +535,11 @@ export async function startSpotifyPlayback(
   },
   deviceId?: string,
 ): Promise<Result<void>> {
+  const cooldown = activeCooldownFailure<void>(
+    'Spotify rate limit reached. Try again in a moment.',
+  )
+  if (cooldown) return cooldown
+
   try {
     const endpoint = deviceId
       ? `${API_BASE}/me/player/play?device_id=${encodeURIComponent(deviceId)}`
@@ -467,6 +553,7 @@ export async function startSpotifyPlayback(
       body: JSON.stringify(body),
     })
     if (response.status === 204 || response.ok) {
+      recordSpotifySuccess()
       return ok(undefined)
     }
     if (response.status === 401) {
@@ -487,7 +574,10 @@ export async function startSpotifyPlayback(
       )
     }
     if (response.status === 429) {
-      return err('rateLimited', 'Spotify rate limit reached. Try again in a moment.', 429)
+      return handleRateLimitResponse(
+        response,
+        'Spotify rate limit reached. Try again in a moment.',
+      )
     }
     return err('unknown', `Could not start playback (${response.status}).`, response.status)
   } catch {
@@ -500,12 +590,18 @@ export async function sendSpotifyCommand(
   method: 'PUT' | 'POST',
   endpoint: string,
 ): Promise<Result<void>> {
+  const cooldown = activeCooldownFailure<void>(
+    'Spotify rate limit reached. Try again in a moment.',
+  )
+  if (cooldown) return cooldown
+
   try {
     const response = await fetch(`${API_BASE}${endpoint}`, {
       method,
       headers: { Authorization: `Bearer ${accessToken}` },
     })
     if (response.status === 204 || response.ok) {
+      recordSpotifySuccess()
       return ok(undefined)
     }
     if (response.status === 401) {
@@ -520,6 +616,12 @@ export async function sendSpotifyCommand(
     }
     if (response.status === 404) {
       return err('notFound', 'No active Spotify device found. Open Spotify and start a song.', 404)
+    }
+    if (response.status === 429) {
+      return handleRateLimitResponse(
+        response,
+        'Spotify rate limit reached. Try again in a moment.',
+      )
     }
     return err('unknown', `Spotify command failed (${response.status}).`, response.status)
   } catch {

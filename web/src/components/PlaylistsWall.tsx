@@ -11,7 +11,13 @@ import {
   X,
 } from 'lucide-react'
 import { buildPanelGradient, type OverlayOrigin } from '@/components/panelGradient'
-import type { PlaylistSummary, PlaylistTrack } from '@/models/playlist'
+import type {
+  PlaylistSummary,
+  PlaylistTrack,
+  PlaylistTrackMatch,
+  TextHighlightSpan,
+} from '@/models/playlist'
+import { containsArabic, isRightToLeftText } from '@/models/textScript'
 import type { CoverPalette } from '@/models/track'
 
 interface PlaylistsWallProps {
@@ -25,9 +31,14 @@ interface PlaylistsWallProps {
   tracksStatus: 'idle' | 'loading' | 'loaded' | 'needsReconnect' | 'restricted' | 'error'
   tracksError: string | null
   tracks: PlaylistTrack[]
+  filteredTracks: PlaylistTrackMatch[]
+  totalTracksCount: number
   hasMoreTracks: boolean
   isLoadingMoreTracks: boolean
   filterQuery: string
+  trackSearchQuery: string
+  trackScanStatus: 'idle' | 'scanning' | 'pausedRateLimit' | 'pausedQuota' | 'done'
+  trackScanNotice: string | null
   activeTrackId: string | null
   playingUri: string | null
   playError: string | null
@@ -41,10 +52,39 @@ interface PlaylistsWallProps {
   onBackToPlaylists: () => void
   onLoadMoreTracks: () => void
   onFilterChange: (query: string) => void
+  onTrackSearchChange: (query: string) => void
+  onStopTrackScan: () => void
+  onResumeTrackScan: () => void
   onPlayPlaylist: (playlist: PlaylistSummary) => void
   onPlayTrack: (item: PlaylistTrack) => void
   onPlaySelectedPlaylist: () => void
   onReconnect: () => void
+}
+
+function HighlightedSpans({
+  spans,
+  dimUnmatched,
+  unmatchedClassName,
+}: {
+  spans: readonly TextHighlightSpan[]
+  dimUnmatched: boolean
+  unmatchedClassName: string
+}) {
+  return (
+    <>
+      {spans.map((span, index) =>
+        span.hit ? (
+          <span key={index} className="font-bold text-white">
+            {span.text}
+          </span>
+        ) : (
+          <span key={index} className={dimUnmatched ? unmatchedClassName : undefined}>
+            {span.text}
+          </span>
+        ),
+      )}
+    </>
+  )
 }
 
 const PLAYLIST_PLACEHOLDER_ROWS = [0, 1, 2, 3, 4, 5]
@@ -158,9 +198,14 @@ export function PlaylistsWall({
   tracksStatus,
   tracksError,
   tracks,
+  filteredTracks,
+  totalTracksCount,
   hasMoreTracks,
   isLoadingMoreTracks,
   filterQuery,
+  trackSearchQuery,
+  trackScanStatus,
+  trackScanNotice,
   activeTrackId,
   playingUri,
   playError,
@@ -174,6 +219,9 @@ export function PlaylistsWall({
   onBackToPlaylists,
   onLoadMoreTracks,
   onFilterChange,
+  onTrackSearchChange,
+  onStopTrackScan,
+  onResumeTrackScan,
   onPlayPlaylist,
   onPlayTrack,
   onPlaySelectedPlaylist,
@@ -219,6 +267,15 @@ export function PlaylistsWall({
 
   const isLoadingPlaylists = status === 'idle' || status === 'loading'
   const isLoadingTracks = tracksStatus === 'idle' || tracksStatus === 'loading'
+  const trimmedTrackQuery = trackSearchQuery.trim()
+  const hasTrackSearch = trimmedTrackQuery.length > 0
+  const isTrackSearchEnabled = tracksStatus === 'loaded' && tracks.length > 0
+  const displayTotalTracks = Math.max(
+    tracks.length,
+    totalTracksCount,
+    selectedPlaylist?.trackCount ?? 0,
+  )
+  const isTrackQueryRtl = isRightToLeftText(trackSearchQuery)
 
   return (
     <div
@@ -341,8 +398,8 @@ export function PlaylistsWall({
           </div>
         )}
 
-        {/* Reserved filter bar in list view so rows never jump down when playlists arrive */}
-        {!selectedPlaylist && (
+        {/* Reserved search bar in both list & track views so rows never jump across transitions */}
+        {!selectedPlaylist ? (
           <div
             className="relative mt-3.5 shrink-0 transition-opacity duration-300"
             style={{
@@ -358,8 +415,105 @@ export function PlaylistsWall({
               onChange={(event) => onFilterChange(event.target.value)}
               placeholder="Filter playlists…"
               aria-label="Filter playlists"
-              className="h-10 w-full rounded-full bg-white/[0.07] pr-4 pl-10 text-sm text-white placeholder-white/45 outline-none transition-colors focus:bg-white/[0.12]"
+              className="h-10 w-full rounded-full bg-white/[0.07] pr-9 pl-10 text-sm text-white placeholder-white/45 outline-none transition-colors focus:bg-white/[0.12]"
             />
+            {filterQuery && (
+              <button
+                type="button"
+                onClick={() => onFilterChange('')}
+                aria-label="Clear playlist filter"
+                className="absolute top-1/2 right-2.5 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/12 text-white/75 transition-colors hover:bg-white/22 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="mt-3.5 shrink-0">
+            <div
+              className="relative transition-opacity duration-300"
+              style={{
+                opacity: isTrackSearchEnabled ? 1 : 0.35,
+                pointerEvents: isTrackSearchEnabled ? 'auto' : 'none',
+              }}
+            >
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-white/45" />
+              <input
+                type="text"
+                value={trackSearchQuery}
+                disabled={!isTrackSearchEnabled}
+                dir={isTrackQueryRtl ? 'rtl' : 'ltr'}
+                onChange={(event) => onTrackSearchChange(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape' && trackSearchQuery) {
+                    event.stopPropagation()
+                    onTrackSearchChange('')
+                  }
+                }}
+                placeholder="Search songs…"
+                aria-label="Search songs in playlist"
+                className={`h-10 w-full rounded-full bg-white/[0.07] pl-10 text-sm text-white placeholder-white/45 outline-none transition-colors focus:bg-white/[0.12] ${
+                  hasTrackSearch ? 'pr-24' : 'pr-4'
+                } ${isTrackQueryRtl ? 'text-left tracking-normal' : ''}`}
+              />
+              {hasTrackSearch && (
+                <div className="absolute top-1/2 right-2.5 flex -translate-y-1/2 items-center gap-1.5">
+                  <span className="text-[11px] font-semibold text-white/60 tabular-nums">
+                    {filteredTracks.length} / {displayTotalTracks}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onTrackSearchChange('')}
+                    aria-label="Clear song search"
+                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-white/12 text-white/80 transition-colors hover:bg-white/22 hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {hasTrackSearch && trackScanStatus === 'scanning' && (
+              <div className="mt-2 flex items-center justify-between gap-2 px-1 text-[11.5px] text-white/60 tabular-nums">
+                <span className="flex min-w-0 items-center gap-2 truncate">
+                  <span
+                    aria-hidden="true"
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full bg-white/75 ${
+                      reducedMotion ? '' : 'animate-pulse'
+                    }`}
+                  />
+                  <span className="truncate">
+                    Searching {tracks.length} of {displayTotalTracks} songs…
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={onStopTrackScan}
+                  className="shrink-0 cursor-pointer font-semibold text-white/85 transition-colors hover:text-white"
+                >
+                  Stop
+                </button>
+              </div>
+            )}
+
+            {hasTrackSearch &&
+              (trackScanStatus === 'pausedRateLimit' || trackScanStatus === 'pausedQuota') && (
+                <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-white/[0.08] px-3 py-2 text-[11.5px] text-white/78">
+                  <span className="min-w-0 truncate tabular-nums">
+                    Paused at {tracks.length} / {displayTotalTracks}
+                    {trackScanNotice ? ` (${trackScanNotice})` : ''}
+                  </span>
+                  {trackScanStatus === 'pausedRateLimit' && (
+                    <button
+                      type="button"
+                      onClick={onResumeTrackScan}
+                      className="shrink-0 cursor-pointer font-bold text-white transition-opacity hover:opacity-85"
+                    >
+                      Resume
+                    </button>
+                  )}
+                </div>
+              )}
           </div>
         )}
 
@@ -577,22 +731,56 @@ export function PlaylistsWall({
             >
               No playable tracks in this playlist.
             </div>
+          ) : hasTrackSearch && filteredTracks.length === 0 ? (
+            <div
+              className="lune-animated flex h-full flex-col items-center justify-center gap-3 px-4 text-center"
+              style={{ animation: fadeAnimation }}
+            >
+              <p className="text-sm text-white/68">
+                {trackScanStatus === 'scanning'
+                  ? `No matches in first ${tracks.length} songs yet — checking the rest…`
+                  : `No songs match “${trimmedTrackQuery}”.`}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {hasMoreTracks && trackScanStatus === 'idle' && (
+                  <button
+                    type="button"
+                    onClick={onResumeTrackScan}
+                    className="cursor-pointer rounded-full bg-white/16 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-white/24"
+                  >
+                    Search remaining {Math.max(0, displayTotalTracks - tracks.length)} songs
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onTrackSearchChange('')}
+                  className="cursor-pointer rounded-full bg-white/10 px-4 py-1.5 text-xs font-semibold text-white/85 transition-colors hover:bg-white/18 hover:text-white"
+                >
+                  Clear search
+                </button>
+              </div>
+            </div>
           ) : (
             <div
               key={`tracks-${selectedPlaylist.id}`}
               className="lune-animated flex flex-col gap-0.5 py-2"
-              style={{ animation: drillInAnimation }}
+              style={{ animation: hasTrackSearch ? 'none' : drillInAnimation }}
             >
-              {tracks.map((item, index) => {
+              {filteredTracks.map(({ item, titleSpans, artistSpans }, index) => {
                 const isActive = item.track.id === activeTrackId
                 const isStarting = playingUri === item.uri
+                const titleRtl = isRightToLeftText(item.track.title)
+                const artistRtl = isRightToLeftText(item.track.artist)
+                const titleArabic = containsArabic(item.track.title)
+                const artistArabic = containsArabic(item.track.artist)
+
                 return (
                   <button
                     key={`${item.uri}-${item.position}`}
                     type="button"
                     disabled={playingUri !== null}
                     onClick={() => onPlayTrack(item)}
-                    style={{ animation: itemEnterAnimation(index) }}
+                    style={{ animation: itemEnterAnimation(index, hasTrackSearch) }}
                     className={`lune-animated group flex min-h-[56px] w-full cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors disabled:opacity-65 ${
                       isActive ? 'bg-white/[0.14]' : 'hover:bg-white/[0.09]'
                     }`}
@@ -625,16 +813,30 @@ export function PlaylistsWall({
                       </div>
                     </div>
 
-                    <div className="min-w-0 flex-1">
+                    <div className={`min-w-0 flex-1 ${titleRtl || artistRtl ? 'pr-1.5' : ''}`}>
                       <p
+                        dir={titleRtl ? 'rtl' : 'ltr'}
                         className={`truncate text-sm font-semibold ${
                           isActive ? 'text-white' : 'text-white/92'
-                        }`}
+                        } ${titleRtl ? 'text-right' : ''} ${titleArabic ? 'tracking-normal' : ''}`}
                       >
-                        {item.track.title}
+                        <HighlightedSpans
+                          spans={titleSpans}
+                          dimUnmatched={hasTrackSearch}
+                          unmatchedClassName="text-white/65"
+                        />
                       </p>
-                      <p className="mt-0.5 truncate text-xs text-white/58">
-                        {item.track.artist}
+                      <p
+                        dir={artistRtl ? 'rtl' : 'ltr'}
+                        className={`mt-0.5 truncate text-xs text-white/58 ${
+                          artistRtl ? 'text-right' : ''
+                        } ${artistArabic ? 'tracking-normal' : ''}`}
+                      >
+                        <HighlightedSpans
+                          spans={artistSpans}
+                          dimUnmatched={hasTrackSearch}
+                          unmatchedClassName="text-white/48"
+                        />
                       </p>
                     </div>
 
@@ -645,14 +847,18 @@ export function PlaylistsWall({
                 )
               })}
 
-              {hasMoreTracks && (
+              {hasMoreTracks && trackScanStatus !== 'scanning' && (
                 <button
                   type="button"
                   disabled={isLoadingMoreTracks}
-                  onClick={onLoadMoreTracks}
+                  onClick={hasTrackSearch ? onResumeTrackScan : onLoadMoreTracks}
                   className="mt-2 w-full cursor-pointer rounded-full bg-white/10 py-2.5 text-xs font-semibold text-white/85 transition-colors hover:bg-white/18 disabled:opacity-50"
                 >
-                  {isLoadingMoreTracks ? 'Loading more…' : 'Load more songs'}
+                  {isLoadingMoreTracks
+                    ? 'Loading more…'
+                    : hasTrackSearch
+                      ? `Search remaining ${Math.max(0, displayTotalTracks - tracks.length)} songs`
+                      : 'Load more songs'}
                 </button>
               )}
             </div>

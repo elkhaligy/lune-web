@@ -119,6 +119,9 @@ function PlaylistsOverlaySection({
   const backToPlaylists = useStore(playlistsBloc, (state) => state.backToPlaylists)
   const loadMoreTracks = useStore(playlistsBloc, (state) => state.loadMoreTracks)
   const setFilterQuery = useStore(playlistsBloc, (state) => state.setFilterQuery)
+  const setTrackSearchQuery = useStore(playlistsBloc, (state) => state.setTrackSearchQuery)
+  const stopTrackScan = useStore(playlistsBloc, (state) => state.stopTrackScan)
+  const resumeTrackScan = useStore(playlistsBloc, (state) => state.resumeTrackScan)
   const playPlaylist = useStore(playlistsBloc, (state) => state.playPlaylist)
   const playTrack = useStore(playlistsBloc, (state) => state.playTrack)
   const playSelectedPlaylist = useStore(playlistsBloc, (state) => state.playSelectedPlaylist)
@@ -152,9 +155,14 @@ function PlaylistsOverlaySection({
       tracksStatus={uiState.tracksStatus}
       tracksError={uiState.tracksError}
       tracks={screenData.tracks}
+      filteredTracks={screenData.filteredTracks}
+      totalTracksCount={screenData.totalTracksCount}
       hasMoreTracks={screenData.nextTracksOffset !== null}
       isLoadingMoreTracks={uiState.isLoadingMoreTracks}
       filterQuery={uiState.filterQuery}
+      trackSearchQuery={uiState.trackSearchQuery}
+      trackScanStatus={uiState.trackScanStatus}
+      trackScanNotice={uiState.trackScanNotice}
       activeTrackId={screenData.activeTrackId}
       playingUri={uiState.playingUri}
       playError={uiState.playError}
@@ -168,6 +176,9 @@ function PlaylistsOverlaySection({
       onBackToPlaylists={backToPlaylists}
       onLoadMoreTracks={handleLoadMoreTracks}
       onFilterChange={setFilterQuery}
+      onTrackSearchChange={setTrackSearchQuery}
+      onStopTrackScan={stopTrackScan}
+      onResumeTrackScan={resumeTrackScan}
       onPlayPlaylist={handlePlayPlaylist}
       onPlayTrack={handlePlayTrack}
       onPlaySelectedPlaylist={handlePlaySelectedPlaylist}

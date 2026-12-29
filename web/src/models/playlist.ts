@@ -10,12 +10,24 @@ export interface PlaylistSummary {
   readonly ownerName: string
   readonly trackCount: number | null
   readonly isLikedSongs: boolean
+  readonly snapshotId: string | null
 }
 
 export interface PlaylistTrack {
   readonly track: Track
   readonly uri: string
   readonly position: number
+}
+
+export interface TextHighlightSpan {
+  readonly text: string
+  readonly hit: boolean
+}
+
+export interface PlaylistTrackMatch {
+  readonly item: PlaylistTrack
+  readonly titleSpans: readonly TextHighlightSpan[]
+  readonly artistSpans: readonly TextHighlightSpan[]
 }
 
 export interface PlaylistPage {
