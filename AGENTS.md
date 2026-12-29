@@ -13,7 +13,7 @@ Standalone web companion for Lune: synced Spotify lyrics with English translatio
 ## Rules
 
 - Keep `web/` and `backend/` strictly layered and testable.
-- Never commit real song lyrics, personal details, Spotify tokens/keys, or `.env` files.
+- Never commit real song lyrics, personal details, Spotify tokens/keys, or `.env` files. The one exception is `docs/demo.gif`, the README's demo picture.
 - Use Conventional Commits (max 72 characters).
 
 ## Verification
