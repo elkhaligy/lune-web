@@ -16,6 +16,7 @@ export interface Lyrics {
   readonly lines: readonly LyricLine[]
   readonly isTimed: boolean
   readonly isTranslated: boolean
+  readonly language?: string
 }
 
 export interface SingingState {

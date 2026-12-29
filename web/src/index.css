@@ -7,6 +7,20 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  src: url("/fonts/IBMPlexSansArabic-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  src: url("/fonts/IBMPlexSansArabic-Bold.ttf") format("truetype");
+  font-weight: 700 800;
+  font-display: swap;
+}
+
 @layer base {
   html,
   body,
@@ -16,16 +30,22 @@
     margin: 0;
     background-color: #0b0716;
     color: #ffffff;
-    font-family: "Plus Jakarta Sans", "Jakarta", system-ui, -apple-system, sans-serif;
+    font-family: "Plus Jakarta Sans", "Jakarta", "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
     overflow: hidden;
   }
 }
 
 .font-display {
-  font-family: "Plus Jakarta Sans", "Jakarta", system-ui, -apple-system, sans-serif;
+  font-family: "Plus Jakarta Sans", "Jakarta", "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
   font-weight: 800;
   letter-spacing: -0.022em;
   line-height: 1.2;
+}
+
+/* Negative tracking breaks Arabic cursive joining; tall Arabic glyphs also need extra line height. */
+.font-display-arabic {
+  letter-spacing: 0;
+  line-height: 1.4;
 }
 
 /* Exact Lissajous orbits from Lune's LiquidPainter:

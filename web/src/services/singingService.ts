@@ -1,4 +1,5 @@
 import type { LyricLine, Lyrics, SingingState } from '@/models/lyrics'
+import { containsNonLatinLetters } from '@/models/textScript'
 
 const FASTEST_SECONDS_PER_SYLLABLE = 0.15
 const SLOWEST_SECONDS_PER_SYLLABLE = 0.6
@@ -15,9 +16,11 @@ const LOOP_SLACK_SECONDS = 1.0
 const WORD_REGEX = /\S+/g
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u
 const NON_LETTER = /[^\p{L}]/gu
-const VOWELS = /[aeiouyàâäáéèêëíîïóôöúùûüœæ]+/g
+const LATIN_VOWELS = /[aeiouyàâäáéèêëíîïóôöúùûüœæ]+/g
+const CYRILLIC_VOWELS = /[аеёиоуыэюя]/g
+const SYLLABIC_CHARS = /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/g
 const SILENT_ENDING = /[^aeiouyé]es?$/
-const PAUSE_ENDING = /[,;:.!?…]$/
+const PAUSE_ENDING = /[,;:.!?…،؛؟。、！？]$/
 
 interface WeightedWord {
   start: number
@@ -32,10 +35,25 @@ interface VoiceCurve {
   speeds: number[]
 }
 
-/** Vowel groups, leaving out the silent "e" that ends many French words. */
+/**
+ * Estimates spoken syllables for Latin (leaving out French silent "e"),
+ * Cyrillic (vowel letters), CJK/Kana/Hangul (syllabic characters), and other
+ * non-Latin scripts such as Arabic or Hebrew (roughly two letters per syllable).
+ */
 export function countSyllables(word: string): number {
-  const letters = word.toLowerCase().replace(NON_LETTER, '')
-  let count = (letters.match(VOWELS) ?? []).length
+  const letters = word.replaceAll('\u0640', '').toLowerCase().replace(NON_LETTER, '')
+  const syllabicMatches = letters.match(SYLLABIC_CHARS)
+  if (syllabicMatches && syllabicMatches.length > 0) {
+    return syllabicMatches.length
+  }
+  const cyrillicMatches = letters.match(CYRILLIC_VOWELS)
+  if (cyrillicMatches && cyrillicMatches.length > 0) {
+    return cyrillicMatches.length
+  }
+  if (containsNonLatinLetters(letters)) {
+    return Math.max(Math.floor((letters.length + 1) / 2), 1)
+  }
+  let count = (letters.match(LATIN_VOWELS) ?? []).length
   if (count > 1 && SILENT_ENDING.test(letters)) count--
   return Math.max(count, 1)
 }

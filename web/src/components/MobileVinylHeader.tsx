@@ -2,6 +2,7 @@ import { memo, useRef, useState, type PointerEvent } from 'react'
 import { ListMusic, LogOut, Star } from 'lucide-react'
 import { centerOfButton, type OverlayOrigin } from '@/components/panelGradient'
 import type { AuthMode } from '@/models/auth'
+import { containsArabic, isRightToLeftText } from '@/models/textScript'
 import type { Track } from '@/models/track'
 
 interface MobileVinylHeaderProps {
@@ -153,7 +154,12 @@ export const MobileVinylHeader = memo(function MobileVinylHeader({
                 : 'lune-song-text-in 380ms cubic-bezier(0.2, 0.9, 0.2, 1)',
             }}
           >
-            <h1 className="font-display truncate text-[15px] leading-tight text-white">
+            <h1
+              dir={isRightToLeftText(track.title) ? 'rtl' : 'ltr'}
+              className={`font-display truncate text-[15px] leading-tight text-white ${
+                containsArabic(track.title) ? 'font-display-arabic' : ''
+              }`}
+            >
               {track.title}
             </h1>
             <p className="mt-0.5 truncate text-[11.5px] font-medium text-white/62 tabular-nums">

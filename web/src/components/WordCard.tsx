@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { Star, X } from 'lucide-react'
 import { buildPanelGradient } from '@/components/panelGradient'
+import { containsArabic, isRightToLeftText } from '@/models/textScript'
 import type { CoverPalette } from '@/models/track'
 import type { ActiveWordLookup } from '@/models/word'
 
@@ -64,7 +65,10 @@ export function WordCard({
         <div className="flex h-8 items-center justify-between gap-2">
           <p
             key={lookup.word}
-            className="font-display lune-animated truncate text-[21px] text-white"
+            dir={isRightToLeftText(lookup.word) ? 'rtl' : 'ltr'}
+            className={`font-display lune-animated truncate text-[21px] text-white ${
+              containsArabic(lookup.word) ? 'font-display-arabic' : ''
+            }`}
             style={{ animation: 'lune-word-fade-in 260ms cubic-bezier(0.2, 0.9, 0.2, 1)' }}
           >
             {lookup.word}

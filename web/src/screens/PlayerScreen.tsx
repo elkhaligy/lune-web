@@ -23,6 +23,7 @@ import { WordCard } from '@/components/WordCard'
 import type { AuthMode } from '@/models/auth'
 import type { PlaylistSummary, PlaylistTrack } from '@/models/playlist'
 import type { CoverPalette, Track } from '@/models/track'
+import { containsArabic, isRightToLeftText } from '@/models/textScript'
 import { cleanWord, type WordAnchor, type WordOccurrence } from '@/models/word'
 
 /**
@@ -275,6 +276,7 @@ function LyricsSection({
 
   const handleRetryLyrics = useCallback(() => void retryLyrics(), [retryLyrics])
   const handleRetryTranslation = useCallback(() => void retryTranslation(), [retryTranslation])
+  const songLanguage = lyrics?.language ?? ''
   const handleWordTap = useCallback(
     (
       token: string,
@@ -282,8 +284,8 @@ function LyricsSection({
       lineStartSeconds: number | null,
       anchor: WordAnchor,
       pausesSong: boolean,
-    ) => void lookUpWord(token, line, lineStartSeconds, anchor, pausesSong),
-    [lookUpWord],
+    ) => void lookUpWord(token, line, lineStartSeconds, anchor, pausesSong, songLanguage),
+    [lookUpWord, songLanguage],
   )
 
   return (
@@ -515,10 +517,18 @@ export function PlayerScreen() {
                       : 'lune-song-text-in 400ms cubic-bezier(0.2, 0.9, 0.2, 1)',
                   }}
                 >
-                  <h1 className="font-display truncate text-2xl text-white">
+                  <h1
+                    dir={isRightToLeftText(activeTrack?.title ?? '') ? 'rtl' : 'ltr'}
+                    className={`font-display truncate text-2xl text-white ${
+                      containsArabic(activeTrack?.title ?? '') ? 'font-display-arabic' : ''
+                    }`}
+                  >
                     {activeTrack?.title}
                   </h1>
-                  <p className="mt-0.5 truncate text-sm font-medium text-white/65">
+                  <p
+                    dir={isRightToLeftText(activeTrack?.artist ?? '') ? 'rtl' : 'ltr'}
+                    className="mt-0.5 truncate text-sm font-medium text-white/65"
+                  >
                     {activeTrack?.artist}
                   </p>
                 </div>

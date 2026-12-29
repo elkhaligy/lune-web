@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { Download, Play, Search, Trash2, X } from 'lucide-react'
 import { buildPanelGradient, type OverlayOrigin } from '@/components/panelGradient'
+import { containsArabic, isRightToLeftText } from '@/models/textScript'
 import type { CoverPalette } from '@/models/track'
 import type { SavedWord, SongWordGroup, WordOccurrence } from '@/models/word'
 
@@ -333,7 +334,12 @@ export function MyWordsWall({
                       {/* Compact single-row Word · Meaning + badge + delete */}
                       <div className="flex items-center justify-between gap-2 px-1.5">
                         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                          <span className="font-display text-[17px] leading-snug text-white">
+                          <span
+                            dir={isRightToLeftText(entry.word) ? 'rtl' : 'ltr'}
+                            className={`font-display text-[17px] leading-snug text-white ${
+                              containsArabic(entry.word) ? 'font-display-arabic' : ''
+                            }`}
+                          >
                             {entry.word}
                           </span>
                           <span className="text-[14px] font-medium text-white/65">
@@ -370,7 +376,10 @@ export function MyWordsWall({
                               return (
                                 <div key={key} className="px-1.5 py-1">
                                   {occ.line && (
-                                    <p className="truncate text-[12.5px] italic text-white/62">
+                                    <p
+                                      dir={isRightToLeftText(occ.line) ? 'rtl' : 'ltr'}
+                                      className="truncate text-[12.5px] italic text-white/62"
+                                    >
                                       <HighlightedQuote line={occ.line} word={entry.word} />
                                     </p>
                                   )}
@@ -404,7 +413,10 @@ export function MyWordsWall({
 
                                 <div className="min-w-0 flex-1">
                                   {occ.line && (
-                                    <p className="truncate text-[12.5px] italic text-white/68">
+                                    <p
+                                      dir={isRightToLeftText(occ.line) ? 'rtl' : 'ltr'}
+                                      className="truncate text-[12.5px] italic text-white/68"
+                                    >
                                       <HighlightedQuote line={occ.line} word={entry.word} />
                                     </p>
                                   )}
@@ -479,7 +491,14 @@ export function MyWordsWall({
                         return (
                           <div key={key} className="px-1.5 py-1.5">
                             <div className="flex items-baseline gap-2">
-                              <span className="font-display text-sm text-white">{item.word}</span>
+                              <span
+                                dir={isRightToLeftText(item.word) ? 'rtl' : 'ltr'}
+                                className={`font-display text-sm text-white ${
+                                  containsArabic(item.word) ? 'font-display-arabic' : ''
+                                }`}
+                              >
+                                {item.word}
+                              </span>
                               <span className="truncate text-xs text-white/65">{item.meaning}</span>
                             </div>
                             {item.occurrence.line && (
@@ -501,7 +520,14 @@ export function MyWordsWall({
                         >
                           <div className="min-w-0 flex-1">
                             <div className="flex items-baseline gap-2">
-                              <span className="font-display text-sm text-white">{item.word}</span>
+                              <span
+                                dir={isRightToLeftText(item.word) ? 'rtl' : 'ltr'}
+                                className={`font-display text-sm text-white ${
+                                  containsArabic(item.word) ? 'font-display-arabic' : ''
+                                }`}
+                              >
+                                {item.word}
+                              </span>
                               <span className="truncate text-xs text-white/65">{item.meaning}</span>
                             </div>
                             {item.occurrence.line && (

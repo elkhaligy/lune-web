@@ -1,11 +1,20 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  containsArabic,
+  containsNonLatinLetters,
+  inferWordSourceLanguage,
+  isRightToLeftText,
+  languageDisplayName,
+} from '@/models/textScript'
 import { cleanWord } from '@/models/word'
+import * as translationRepository from '@/repositories/translationRepository'
 import { buildPaletteFromPixels } from '@/services/coverPaletteService'
 import { parseLrc } from '@/services/lrcParserService'
 import {
   chooseBestLyrics,
   removeVersionFromTitle,
 } from '@/services/lyricsMatchingService'
+import { translateLyricsLines } from '@/services/lyricsService'
 import {
   buildSecondsPerSyllable,
   buildSinging,
@@ -18,6 +27,7 @@ import {
   countDistinctSongs,
   formatWordsExport,
   groupWordsBySong,
+  lookUpWordMeaning,
   toggleWordInList,
 } from '@/services/wordService'
 
@@ -69,6 +79,95 @@ describe('LRC parser & lyrics matching', () => {
     )
     expect(chosen?.isTimed).toBe(true)
     expect(comparableText('Été !')).toBe('ete')
+    expect(comparableText('Звёзды')).toBe(comparableText('Звезды'))
+    expect(comparableText('أَنَا وَالحَيَاة')).toBe(comparableText('انا والحياه'))
+    expect(comparableText('ليلى')).toBe(comparableText('ليلي'))
+  })
+})
+
+describe('Multi-language translation, word lookup, and RTL scripts', () => {
+  it('detects Arabic, RTL, non-Latin scripts and picks per-word source languages', () => {
+    expect(containsArabic('يا ليل')).toBe(true)
+    expect(isRightToLeftText('الريح بتكتب أسامينا')).toBe(true)
+    expect(isRightToLeftText('La pluie dessine')).toBe(false)
+    expect(containsNonLatinLetters('Ветер несёт голоса')).toBe(true)
+    expect(containsNonLatinLetters('La pluie')).toBe(false)
+
+    expect(inferWordSourceLanguage('feu', 'fr')).toBe('fr')
+    expect(inferWordSourceLanguage('небо', 'ru')).toBe('ru')
+    expect(inferWordSourceLanguage('небо', 'fr')).toBe('auto')
+    expect(inferWordSourceLanguage('حبيبي', 'ar')).toBe('ar')
+    expect(inferWordSourceLanguage('دوست', 'fa')).toBe('fa')
+    expect(inferWordSourceLanguage('שלום', 'he')).toBe('he')
+    expect(inferWordSourceLanguage('حبيبي', 'fr')).toBe('auto')
+    expect(inferWordSourceLanguage('حبيبي', '')).toBe('auto')
+
+    expect(languageDisplayName('ar')).toBe('Arabic')
+    expect(languageDisplayName('ru')).toBe('Russian')
+    expect(languageDisplayName('fr')).toBe('French')
+    expect(languageDisplayName('en')).toBe('')
+    expect(languageDisplayName('auto')).toBe('')
+  })
+
+  it('cleans French, Russian and Arabic tokens including tatweel and tashkeel', () => {
+    expect(cleanWord('«Привет»,')).toBe('привет')
+    expect(cleanWord('حبـيـبي،')).toBe('حبيبي')
+    expect(cleanWord('قَلْبِي؟')).toBe('قَلْبِي')
+  })
+
+  it('counts syllables for Russian, Arabic, Hebrew and Japanese words', () => {
+    expect(countSyllables('я')).toBe(1)
+    expect(countSyllables('небо')).toBe(2)
+    expect(countSyllables('голоса')).toBe(3)
+    expect(countSyllables('حب')).toBe(1)
+    expect(countSyllables('حبيبي')).toBe(3)
+    expect(countSyllables('أسامينا')).toBe(4)
+    expect(countSyllables('שלום')).toBe(2)
+    expect(countSyllables('さくら')).toBe(3)
+  })
+
+  it('translates French, Russian, Arabic and mixed English batches and detects language', async () => {
+    const spy = vi.spyOn(translationRepository, 'translateText')
+    spy.mockImplementation(async (text, _target, source = 'auto') => {
+      if (text.includes('Tell me why')) {
+        return { ok: true, data: { text, sourceLanguage: 'en' } }
+      }
+      if (text.includes('Я тебя')) {
+        return { ok: true, data: { text: 'I will never forget you\n', sourceLanguage: 'ru' } }
+      }
+      if (text.includes('يا حبيبي')) {
+        return { ok: true, data: { text: 'Oh my love\n', sourceLanguage: 'ar' } }
+      }
+      return { ok: true, data: { text: `[${source}] ${text}`, sourceLanguage: source } }
+    })
+
+    const mixedResult = await translateLyricsLines({
+      isTimed: true,
+      isTranslated: false,
+      lines: [
+        { text: 'Tell me why you go', startSeconds: 0, translation: '', wordStarts: [] },
+        { text: 'Я тебя никогда не забуду', startSeconds: 3, translation: '', wordStarts: [] },
+        { text: 'يا حبيبي تعال هنا', startSeconds: 6, translation: '', wordStarts: [] },
+      ],
+    })
+
+    expect(mixedResult.ok).toBe(true)
+    if (mixedResult.ok) {
+      expect(mixedResult.data.lines.map((line) => line.translation)).toEqual([
+        '',
+        'I will never forget you',
+        'Oh my love',
+      ])
+      expect(mixedResult.data.language).toBeTruthy()
+    }
+
+    const frWord = await lookUpWordMeaning('feu', 'fr')
+    const ruWord = await lookUpWordMeaning('небо', 'ru')
+    const arWord = await lookUpWordMeaning('حبيبي', 'ar')
+    expect(frWord.ok && frWord.data).toBe('[fr] feu')
+    expect(ruWord.ok && ruWord.data).toBe('[ru] небо')
+    expect(arWord.ok && arWord.data).toBe('[ar] حبيبي')
+    spy.mockRestore()
   })
 })
 
