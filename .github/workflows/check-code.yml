@@ -1,0 +1,50 @@
+name: Check the code
+
+# Runs lint, unit & architecture tests, and the production Vite build on every
+# pull request and push to main. Also reusable via workflow_call so "Build a
+# version" runs the exact same checks on a tagged commit.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Run the checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint the code
+        run: npm run lint
+
+      - name: Run the tests
+        run: npm test
+
+      - name: Build the app
+        run: npm run build

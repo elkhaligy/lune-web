@@ -1,0 +1,76 @@
+name: Deploy a version
+
+# Points production at one already-built version (see "Build a version"). It never
+# builds: the image of the version is the one built from its tag. It does not call
+# Dokploy: after it finishes, press Redeploy on Lune Web in Dokploy. Rolling back
+# is the exact same run with an older version.
+
+run-name: Deploy ${{ inputs.version }} to production
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version to run, without the v (for example 1.0.0)
+        type: string
+        required: true
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/elkhaligy/lune-web
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  deploy:
+    name: Run the version in production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: production
+    steps:
+      - name: Check the version
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$VERSION' is not a version such as 1.0.0 or 1.0.0-rc.1 (no leading v)."
+            exit 1
+          fi
+
+      - name: Sign in to the container registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Check that the image of the version exists
+        run: |
+          if ! docker buildx imagetools inspect "$IMAGE:$VERSION" > /dev/null 2>&1; then
+            echo "::error::There is no image $IMAGE:$VERSION. Push tag v$VERSION so that Build a version makes it."
+            exit 1
+          fi
+
+      - name: Point production at the version
+        run: |
+          docker buildx imagetools create --tag "$IMAGE:prod" "$IMAGE:$VERSION"
+          echo "$IMAGE:prod now points at $IMAGE:$VERSION"
+
+      - name: Say what to do next
+        run: |
+          {
+            echo "### Production now points at Lune Web $VERSION"
+            echo
+            echo "Image: \`$IMAGE:$VERSION\` (also \`$IMAGE:prod\`)"
+            echo
+            echo "**Next:** press **Redeploy** on Lune Web in Dokploy. It pulls \`$IMAGE:prod\`."
+            echo
+            echo "**Then check:** open https://lune.elkhaligy.net."
+          } >> "$GITHUB_STEP_SUMMARY"
