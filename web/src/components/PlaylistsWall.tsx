@@ -847,20 +847,23 @@ export function PlaylistsWall({
                 )
               })}
 
-              {hasMoreTracks && trackScanStatus !== 'scanning' && (
-                <button
-                  type="button"
-                  disabled={isLoadingMoreTracks}
-                  onClick={hasTrackSearch ? onResumeTrackScan : onLoadMoreTracks}
-                  className="mt-2 w-full cursor-pointer rounded-full bg-white/10 py-2.5 text-xs font-semibold text-white/85 transition-colors hover:bg-white/18 disabled:opacity-50"
-                >
-                  {isLoadingMoreTracks
-                    ? 'Loading more…'
-                    : hasTrackSearch
-                      ? `Search remaining ${Math.max(0, displayTotalTracks - tracks.length)} songs`
-                      : 'Load more songs'}
-                </button>
-              )}
+              {hasMoreTracks &&
+                trackScanStatus !== 'scanning' &&
+                trackScanStatus !== 'pausedRateLimit' &&
+                trackScanStatus !== 'pausedQuota' && (
+                  <button
+                    type="button"
+                    disabled={isLoadingMoreTracks}
+                    onClick={hasTrackSearch ? onResumeTrackScan : onLoadMoreTracks}
+                    className="mt-2 w-full cursor-pointer rounded-full bg-white/10 py-2.5 text-xs font-semibold text-white/85 transition-colors hover:bg-white/18 disabled:opacity-50"
+                  >
+                    {isLoadingMoreTracks
+                      ? 'Loading more…'
+                      : hasTrackSearch
+                        ? `Search remaining ${Math.max(0, displayTotalTracks - tracks.length)} songs`
+                        : 'Load more songs'}
+                  </button>
+                )}
             </div>
           )}
         </div>
