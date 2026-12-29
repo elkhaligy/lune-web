@@ -21,3 +21,10 @@ Standalone web companion for Lune: synced Spotify lyrics with English translatio
 ```bash
 cd web && npm run lint && npm test && npm run build
 ```
+
+## Procedural skills
+
+| When the task is | Load skill |
+|---|---|
+| Planning or rethinking a feature or screen | `plan-feature` |
+| Building or changing a feature | `implement-feature` |
