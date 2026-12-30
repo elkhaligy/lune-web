@@ -20,8 +20,12 @@ import { APP_MOTION } from '@/theme/tokens'
 const STIFFNESS = APP_MOTION.waveStiffness
 const DAMPING_RATIO = APP_MOTION.waveDampingRatio
 const DAMPING = 2 * DAMPING_RATIO * Math.sqrt(STIFFNESS)
+const TRANSLATION_STIFFNESS = APP_MOTION.translationStiffness
+const TRANSLATION_DAMPING_RATIO = APP_MOTION.translationDampingRatio
+const TRANSLATION_DAMPING = 2 * TRANSLATION_DAMPING_RATIO * Math.sqrt(TRANSLATION_STIFFNESS)
 const WAVE_STEP_MS = APP_MOTION.waveStepMs
 const LONGEST_WAVE_STEPS = APP_MOTION.longestWaveSteps
+const TRANSLATION_REVEAL_OFFSET_PX = -6
 const MOTION_BLUR_PER_SPEED = APP_MOTION.waveMotionBlurPerSpeed
 const MAX_MOTION_BLUR_PX = APP_MOTION.waveMaxMotionBlurPx
 const MIN_MOTION_BLUR_PX = 0.2
@@ -52,13 +56,15 @@ interface LineMotion {
   samples: SpringSample[]
   animation: Animation | null
   blurAnimation: Animation | null
+  revealAnimation: Animation | null
 }
 
-/**
- * Integrates the damped harmonic oscillator `y'' = -k*y - c*y'` with 2ms
- * semi-implicit Euler substeps until the line settles to rest at `y = 0`.
- */
-export function simulateWaveSpring(initialY: number, initialV: number): SpringSample[] {
+function simulateSpring(
+  initialY: number,
+  initialV: number,
+  stiffness: number,
+  damping: number,
+): SpringSample[] {
   const samples: SpringSample[] = [{ t: 0, y: initialY, v: initialV }]
   let y = initialY
   let v = initialV
@@ -66,7 +72,7 @@ export function simulateWaveSpring(initialY: number, initialV: number): SpringSa
   let nextSampleAt = SAMPLE_INTERVAL_SECONDS
 
   while (t < MAX_DURATION_SECONDS) {
-    v += (-STIFFNESS * y - DAMPING * v) * SUBSTEP_SECONDS
+    v += (-stiffness * y - damping * v) * SUBSTEP_SECONDS
     y += v * SUBSTEP_SECONDS
     t += SUBSTEP_SECONDS
 
@@ -85,6 +91,49 @@ export function simulateWaveSpring(initialY: number, initialV: number): SpringSa
     samples.push({ t, y: 0, v: 0 })
   }
   return samples
+}
+
+/**
+ * Integrates the damped harmonic oscillator `y'' = -k*y - c*y'` with 2ms
+ * semi-implicit Euler substeps until the line settles to rest at `y = 0`.
+ */
+export function simulateWaveSpring(initialY: number, initialV: number): SpringSample[] {
+  return simulateSpring(initialY, initialV, STIFFNESS, DAMPING)
+}
+
+/**
+ * Critically damped (zero-overshoot) spring for rows opening room as
+ * translations arrive: starts fast and settles softly without bouncing.
+ */
+export function simulateSettleSpring(initialY: number, initialV: number): SpringSample[] {
+  return simulateSpring(initialY, initialV, TRANSLATION_STIFFNESS, TRANSLATION_DAMPING)
+}
+
+/**
+ * Computes per-row FLIP invert offsets (`scrollDelta - prefixHeight[i]`) so
+ * every row begins at its exact pre-translation screen position at t = 0 and
+ * opens space smoothly while keeping the anchor line in view.
+ */
+export function computeTranslationInvertOffsets(
+  addedHeights: readonly number[],
+  scrollDelta: number,
+): number[] {
+  const offsets = new Array<number>(addedHeights.length)
+  let prefix = 0
+  for (let i = 0; i < addedHeights.length; i++) {
+    offsets[i] = scrollDelta - prefix
+    prefix += addedHeights[i]
+  }
+  return offsets
+}
+
+/**
+ * Radial reveal delay radiating outward from the active/anchor line so the
+ * listener reads the current line's translation first as neighbors bloom softly.
+ */
+export function computeTranslationRevealDelayMs(index: number, anchorIndex: number): number {
+  const steps = Math.min(APP_MOTION.translationRevealMaxSteps, Math.abs(index - anchorIndex))
+  return APP_MOTION.translationRevealDelayMs + steps * APP_MOTION.translationRevealStaggerMs
 }
 
 /**
@@ -108,13 +157,8 @@ export function computePeakMotionBlurPx(peakSpeedPxPerSec: number): number {
   return Math.min(MAX_MOTION_BLUR_PX, raw)
 }
 
-/**
- * Precomputed scale-invariant unit spring (`y(0) = 1, v(0) = 0`) and its CSS
- * `linear(...)` easing string so every normal line change runs on the GPU
- * compositor with just 2 keyframes and zero per-line math allocations.
- */
-const UNIT_SPRING = (() => {
-  const raw = simulateWaveSpring(100, 0)
+function buildUnitSpring(simulate: (initialY: number, initialV: number) => SpringSample[]) {
+  const raw = simulate(100, 0)
   const totalSeconds = raw[raw.length - 1]?.t ?? 1
   const durationMs = Math.max(16, Math.round(totalSeconds * 1000))
   let peakUnitSpeed = 0
@@ -144,10 +188,22 @@ const UNIT_SPRING = (() => {
     unitSamples,
     easing: `linear(${stops.join(',')})`,
   }
-})()
+}
+
+/**
+ * Precomputed scale-invariant unit springs (`y(0) = 1, v(0) = 0`) and their CSS
+ * `linear(...)` easing strings so normal motions run on the GPU compositor with
+ * just 2 keyframes and zero per-line math allocations.
+ */
+const UNIT_SPRING = buildUnitSpring(simulateWaveSpring)
+const UNIT_SETTLE_SPRING = buildUnitSpring(simulateSettleSpring)
 
 export function getRestSpringEasing(): { durationMs: number; easing: string } {
   return { durationMs: UNIT_SPRING.durationMs, easing: UNIT_SPRING.easing }
+}
+
+export function getSettleSpringEasing(): { durationMs: number; easing: string } {
+  return { durationMs: UNIT_SETTLE_SPRING.durationMs, easing: UNIT_SETTLE_SPRING.easing }
 }
 
 /**
@@ -215,12 +271,14 @@ export class LineWaveEngine {
         samples: [],
         animation: null,
         blurAnimation: null,
+        revealAnimation: null,
       })
     }
     if (this.lines.length > count) {
       for (let i = count; i < this.lines.length; i++) {
         this.lines[i].animation?.cancel()
         this.lines[i].blurAnimation?.cancel()
+        this.lines[i].revealAnimation?.cancel()
       }
       this.lines.length = count
     }
@@ -352,12 +410,133 @@ export class LineWaveEngine {
     }
   }
 
+  /**
+   * Smoothly opens room for arriving translations using GPU-composited FLIP
+   * offsets on a critically damped (zero-overshoot) spring, paired with a
+   * subtle downward unfold and radial fade on visible translation elements.
+   *
+   * Because row glide runs through `LineWaveEngine`, a line change mid-reveal
+   * samples each row's live `(y, v)` and hands off seamlessly into the wave.
+   */
+  spread(
+    invertOffsets: readonly number[],
+    anchorIndex: number,
+    rowElements: Array<HTMLDivElement | null>,
+    translationElements: Array<HTMLDivElement | null>,
+    animateRevealOpacity: boolean,
+    nowMs: number,
+  ): void {
+    this.resize(rowElements.length)
+
+    for (let index = 0; index < rowElements.length; index++) {
+      const el = rowElements[index]
+      const state = this.lines[index]
+      const rowDistance = Math.abs(index - anchorIndex)
+      const inWindow = rowDistance <= ACTIVE_WINDOW
+
+      state.revealAnimation?.cancel()
+      state.revealAnimation = null
+
+      if (!el || !inWindow) {
+        if (state.animation || state.blurAnimation) {
+          state.animation?.cancel()
+          state.blurAnimation?.cancel()
+          state.animation = null
+          state.blurAnimation = null
+          state.samples = []
+          state.delayMs = 0
+          state.durationMs = 0
+        }
+        continue
+      }
+
+      const sampled = sampleLineState(state, nowMs)
+      const startY = sampled.y + (invertOffsets[index] ?? 0)
+      const startV = sampled.v
+
+      state.animation?.cancel()
+      state.blurAnimation?.cancel()
+      state.blurAnimation = null
+      state.startedAtMs = nowMs
+      state.delayMs = 0
+
+      if (Math.abs(startY) < REST_PIXELS && Math.abs(startV) < REST_VELOCITY) {
+        state.animation = null
+        state.samples = []
+        state.durationMs = 0
+      } else if (Math.abs(startV) < 0.01) {
+        state.samples = UNIT_SETTLE_SPRING.unitSamples.map((point) => ({
+          t: point.t,
+          y: point.y * startY,
+          v: point.v * startY,
+        }))
+        state.durationMs = UNIT_SETTLE_SPRING.durationMs
+        state.animation = el.animate(
+          [
+            { transform: `translate3d(0, ${startY.toFixed(3)}px, 0)` },
+            { transform: 'translate3d(0, 0, 0)' },
+          ],
+          {
+            duration: UNIT_SETTLE_SPRING.durationMs,
+            easing: UNIT_SETTLE_SPRING.easing,
+            fill: 'backwards',
+          },
+        )
+      } else {
+        const samples = simulateSettleSpring(startY, startV)
+        const totalSeconds = samples[samples.length - 1]?.t ?? 0
+        const durationMs = Math.max(0, Math.round(totalSeconds * 1000))
+        state.samples = samples
+        state.durationMs = durationMs
+
+        if (durationMs < 16 || samples.length < 2 || totalSeconds <= 0) {
+          state.animation = null
+        } else {
+          const keyframes: Keyframe[] = samples.map((point, idx) => ({
+            offset: idx === samples.length - 1 ? 1 : Math.min(0.9999, point.t / totalSeconds),
+            transform: `translate3d(0, ${point.y.toFixed(3)}px, 0)`,
+          }))
+          state.animation = el.animate(keyframes, {
+            duration: durationMs,
+            easing: 'linear',
+            fill: 'backwards',
+          })
+        }
+      }
+
+      const translationEl = translationElements[index]
+      if (animateRevealOpacity && translationEl) {
+        const revealDelayMs = computeTranslationRevealDelayMs(index, anchorIndex)
+        state.revealAnimation = translationEl.animate(
+          [
+            {
+              opacity: 0,
+              transform: `translate3d(0, ${TRANSLATION_REVEAL_OFFSET_PX}px, 0)`,
+            },
+            {
+              opacity: 1,
+              transform: 'translate3d(0, 0, 0)',
+            },
+          ],
+          {
+            duration: APP_MOTION.translationRevealMs,
+            delay: revealDelayMs,
+            easing: APP_MOTION.settleCurve,
+            fill: 'backwards',
+          },
+        )
+      }
+    }
+  }
+
   cancelAll(): void {
     for (const line of this.lines) {
       line.animation?.cancel()
       line.blurAnimation?.cancel()
+      line.revealAnimation?.cancel()
       line.animation = null
       line.blurAnimation = null
+      line.revealAnimation = null
       line.samples = []
       line.delayMs = 0
       line.durationMs = 0
