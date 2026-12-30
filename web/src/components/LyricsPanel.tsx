@@ -59,10 +59,22 @@ interface LyricRowProps {
 }
 
 const FOLLOW_ALIGNMENT = 0.38
-/** Covers visible blurred lines inside the scroll fade mask without burdening the active line. */
-const MAX_BLUR_DISTANCE = 6
+const MAX_BLUR_PX = 2.5
+const BLUR_STEP_PX = 0.8
 /** Pre-promote visible lines onto compositor layers so frame 0 of a wave never stutters. */
 const PROMOTE_WINDOW = 12
+
+/**
+ * Computes the depth-of-field blur filter for a lyric row.
+ * Keeps `distance === 0` (the 60fps active singing line) filter-free while keeping
+ * `distance === 1` and hovered rows at `blur(0.00px)` so `0 <-> 1` never snaps and
+ * `1 <-> 2` (or hover) transitions smoothly. Distant lines stay clamped at max blur.
+ */
+export function computeLyricBlurFilter(distance: number | null, isClear: boolean): string {
+  if (distance === null || distance < 1) return 'none'
+  const blurPx = isClear ? 0 : Math.min((distance - 1) * BLUR_STEP_PX, MAX_BLUR_PX)
+  return `blur(${blurPx.toFixed(2)}px)`
+}
 
 /**
  * Memoized single lyric row so 60fps `sungShare` updates ONLY re-render
@@ -93,11 +105,7 @@ const LyricRow = memo(function LyricRow({
     : isPast
       ? Math.max(0.3, 0.72 - distance * 0.12)
       : Math.max(0.55, 1 - distance * 0.09)
-  // Keep `distance === 0` (the 60fps active singing line) filter-free while keeping
-  // `distance === 1` at `blur(0px)` so 0 <-> 1 never snaps and 1 <-> 2 blurs smoothly.
-  const inBlurWindow = distance !== null && distance >= 1 && distance <= MAX_BLUR_DISTANCE
-  const blurPx =
-    isClear || !inBlurWindow ? 0 : Math.min(Math.max(distance - 1, 0) * 0.8, 2.5)
+  const blurFilter = computeLyricBlurFilter(distance, isClear)
   const scale = isCurrent || !isTimed ? 1 : 0.86
   const shouldPromote = distance === null || distance <= PROMOTE_WINDOW
   const displayText = line.text.trim() ? line.text : '♪'
@@ -139,7 +147,7 @@ const LyricRow = memo(function LyricRow({
         className="lune-animated"
         style={{
           opacity,
-          filter: inBlurWindow ? `blur(${blurPx.toFixed(2)}px)` : 'none',
+          filter: blurFilter,
           transition: reducedMotion
             ? 'none'
             : 'opacity 500ms cubic-bezier(0.2, 0.9, 0.2, 1), filter 500ms cubic-bezier(0.2, 0.9, 0.2, 1)',
