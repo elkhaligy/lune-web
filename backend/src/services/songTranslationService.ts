@@ -1,0 +1,166 @@
+import type { AiUsageRepository } from '../repositories/aiUsageRepository.ts'
+import type { UnitOfWork } from '../repositories/db/database.ts'
+import type { SongTranslationRepository } from '../repositories/songTranslationRepository.ts'
+import type { TranslationModelRepository } from '../repositories/translationModelRepository.ts'
+import { hashAddress, hashLyrics } from './common/hashing.ts'
+import { err, ErrorCodes, ok, systemClock, type Clock, type Result } from './common/result.ts'
+import {
+  computeWeightedTokens,
+  GLOBAL_USAGE_BUCKET,
+  utcDayString,
+  type AiBudgetPolicy,
+} from './common/tokenBudget.ts'
+import type { TranslateSongInput } from './inputs/translations.ts'
+import type { TranslateSongOutput } from './outputs/translations.ts'
+import {
+  buildSongTranslationPrompts,
+  extractTranslatableLines,
+  parseSongTranslationResponse,
+  SONG_PROMPT_VERSION,
+} from './prompts/translationPrompts.ts'
+
+export function createSongTranslationService(parts: {
+  songTranslationRepository: SongTranslationRepository
+  aiUsageRepository: AiUsageRepository
+  translationModelRepository: TranslationModelRepository
+  unitOfWork: UnitOfWork
+  budgetPolicy: AiBudgetPolicy
+  clock?: Clock
+}) {
+  const clock = parts.clock ?? systemClock
+  const inFlight = new Map<string, Promise<Result<TranslateSongOutput>>>()
+
+  return {
+    async translateSongAsync(
+      input: TranslateSongInput,
+    ): Promise<Result<TranslateSongOutput>> {
+      const targetLanguage = input.targetLanguage.trim().toLowerCase() || 'en'
+      const indexedLines = extractTranslatableLines(input.lines)
+      if (indexedLines.length === 0) {
+        return ok({
+          sourceLanguage: '',
+          dialect: '',
+          translations: Array<string>(input.lines.length).fill(''),
+          cached: true,
+          provider: 'none',
+        })
+      }
+
+      const lyricsHash = hashLyrics(input.lines)
+      const cachedRow = parts.songTranslationRepository.findTranslation(
+        lyricsHash,
+        targetLanguage,
+        SONG_PROMPT_VERSION,
+      )
+      if (cachedRow != null && cachedRow.translations.length === input.lines.length) {
+        return ok({
+          sourceLanguage: cachedRow.sourceLanguage,
+          dialect: cachedRow.dialect,
+          translations: cachedRow.translations,
+          cached: true,
+          provider: cachedRow.provider,
+        })
+      }
+
+      const flightKey = `${lyricsHash}:${targetLanguage}:${SONG_PROMPT_VERSION}`
+      const pending = inFlight.get(flightKey)
+      if (pending != null) return pending
+
+      const work = (async (): Promise<Result<TranslateSongOutput>> => {
+        if (!parts.translationModelRepository.isConfigured) {
+          return err(
+            ErrorCodes.aiUnavailable,
+            'AI translation is not configured on the server.',
+          )
+        }
+
+        const day = utcDayString(clock.nowMs())
+        const callerBucket =
+          input.userId != null && input.userId.trim().length > 0
+            ? `user:${input.userId.trim()}`
+            : hashAddress(input.clientAddress)
+
+        if (
+          parts.aiUsageRepository.findWeightedTokens(day, GLOBAL_USAGE_BUCKET) >=
+          parts.budgetPolicy.dailyTokensTotal
+        ) {
+          return err(
+            ErrorCodes.dailyLimitReached,
+            'Daily translation budget reached. Try again tomorrow.',
+          )
+        }
+        if (
+          parts.aiUsageRepository.findWeightedTokens(day, callerBucket) >=
+          parts.budgetPolicy.dailyTokensPerAddress
+        ) {
+          return err(
+            ErrorCodes.dailyLimitReached,
+            'Your daily translation limit was reached. Try again tomorrow.',
+          )
+        }
+
+        const { systemPrompt, userPrompt } = buildSongTranslationPrompts(
+          { title: input.title, artist: input.artist, targetLanguage },
+          indexedLines,
+        )
+        const expectedIndices = indexedLines.map((line) => line.i)
+        const maxOutputTokens = Math.min(8192, Math.max(1200, indexedLines.length * 45))
+
+        const outcome = await parts.translationModelRepository.completeJsonAsync(
+          { systemPrompt, userPrompt, maxOutputTokens },
+          (raw) =>
+            parseSongTranslationResponse(raw, input.lines.length, expectedIndices, targetLanguage),
+        )
+        if (!outcome.ok) {
+          return err(
+            ErrorCodes.aiUnavailable,
+            `All AI providers failed (${outcome.reason}).`,
+          )
+        }
+
+        const { data, provider, model, inputTokens, cachedInputTokens, outputTokens } =
+          outcome.value
+        const weighted = computeWeightedTokens(
+          inputTokens,
+          cachedInputTokens,
+          outputTokens,
+          parts.budgetPolicy.outputTokenWeight,
+        )
+        const doneAt = clock.nowMs()
+
+        parts.unitOfWork.runInTransaction(() => {
+          parts.aiUsageRepository.recordUsage(day, GLOBAL_USAGE_BUCKET, weighted, doneAt)
+          parts.aiUsageRepository.recordUsage(day, callerBucket, weighted, doneAt)
+          parts.songTranslationRepository.saveTranslation({
+            lyricsHash,
+            targetLanguage,
+            promptVersion: SONG_PROMPT_VERSION,
+            sourceLanguage: data.sourceLanguage,
+            dialect: data.dialect,
+            translations: data.translations,
+            provider,
+            model,
+            createdAt: doneAt,
+          })
+        })
+
+        return ok({
+          sourceLanguage: data.sourceLanguage,
+          dialect: data.dialect,
+          translations: data.translations,
+          cached: false,
+          provider,
+        })
+      })()
+
+      inFlight.set(flightKey, work)
+      try {
+        return await work
+      } finally {
+        inFlight.delete(flightKey)
+      }
+    },
+  }
+}
+
+export type SongTranslationService = ReturnType<typeof createSongTranslationService>
