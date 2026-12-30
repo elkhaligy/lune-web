@@ -268,9 +268,11 @@ function DesktopLineControlsSection() {
  */
 function LyricsSection({
   savedWordSet,
+  targetLanguage,
   reducedMotion,
 }: {
   savedWordSet: ReadonlySet<string>
+  targetLanguage: string
   reducedMotion: boolean
 }) {
   const trackId = useStore(lyricsBloc, (state) => state.screenData.trackId)
@@ -295,7 +297,19 @@ function LyricsSection({
       lineStartSeconds: number | null,
       anchor: WordAnchor,
       pausesSong: boolean,
-    ) => void lookUpWord(token, line, lineStartSeconds, anchor, pausesSong, songLanguage),
+      prevLine?: string,
+      nextLine?: string,
+    ) =>
+      void lookUpWord(
+        token,
+        line,
+        lineStartSeconds,
+        anchor,
+        pausesSong,
+        songLanguage,
+        prevLine,
+        nextLine,
+      ),
     [lookUpWord, songLanguage],
   )
 
@@ -310,6 +324,7 @@ function LyricsSection({
       isTranslating={uiState.isTranslating}
       translationError={uiState.translationError}
       showTranslation={uiState.showTranslation}
+      targetLanguage={targetLanguage}
       loopedLineIndex={loopedLineIndex}
       isManualScrolling={uiState.isManualScrolling}
       reducedMotion={reducedMotion}
@@ -331,6 +346,7 @@ function LyricsSection({
  */
 export function PlayerScreen() {
   const mode = useStore(authBloc, (state) => state.screenData.mode)
+  const targetLanguage = useStore(authBloc, (state) => state.screenData.targetLanguage)
   const disconnect = useStore(authBloc, (state) => state.disconnect)
 
   const activeTrack = useStore(playbackBloc, (state) => state.screenData.track)
@@ -432,7 +448,14 @@ export function PlayerScreen() {
   const isReady = playbackStatus === 'ready' && activeTrack !== null
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden">
+    <div
+      style={{
+        animation: reducedMotion
+          ? 'none'
+          : 'lune-page-enter 480ms cubic-bezier(0.2, 0.9, 0.2, 1) both',
+      }}
+      className="lune-animated relative flex h-full w-full flex-col overflow-hidden"
+    >
       <LiquidBackground palette={palette} reducedMotion={reducedMotion} />
 
       <TopBar
@@ -462,7 +485,16 @@ export function PlayerScreen() {
 
       {playbackNotice && (
         <div className="pointer-events-none fixed top-16 inset-x-0 z-30 flex justify-center px-4">
-          <div className="pointer-events-auto rounded-full bg-[#1A1028]/90 px-4 py-2 text-xs font-medium text-white shadow-lg ring-1 ring-white/15 backdrop-blur-md">
+          <div
+            key={playbackNotice}
+            role="status"
+            style={{
+              animation: reducedMotion
+                ? 'none'
+                : 'lune-notice-in 320ms cubic-bezier(0.2, 0.9, 0.2, 1) both',
+            }}
+            className="lune-animated pointer-events-auto rounded-full bg-[#1A1028]/90 px-4 py-2 text-xs font-medium text-white shadow-lg ring-1 ring-white/15 backdrop-blur-md"
+          >
             {playbackNotice}
           </div>
         </div>
@@ -486,7 +518,16 @@ export function PlayerScreen() {
               onOpenPlaylists={handleOpenPlaylists}
             />
           ) : playbackStatus === 'error' ? (
-            <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
+            <div
+              key="playback-error"
+              role="alert"
+              style={{
+                animation: reducedMotion
+                  ? 'none'
+                  : 'lune-error-in 380ms cubic-bezier(0.2, 0.9, 0.2, 1) both',
+              }}
+              className="lune-animated flex flex-1 flex-col items-center justify-center px-6 text-center"
+            >
               <h2 className="font-display text-2xl text-white">Spotify connection issue</h2>
               <p className="mt-2 max-w-md text-sm text-white/70">{playbackError}</p>
               <button
@@ -498,7 +539,15 @@ export function PlayerScreen() {
               </button>
             </div>
           ) : playbackStatus === 'advertisement' ? (
-            <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
+            <div
+              key="playback-ad"
+              style={{
+                animation: reducedMotion
+                  ? 'none'
+                  : 'lune-stage-rise 380ms cubic-bezier(0.2, 0.9, 0.2, 1) both',
+              }}
+              className="lune-animated flex flex-1 flex-col items-center justify-center px-6 text-center"
+            >
               <h2 className="font-display text-2xl text-white/85">Advertisement playing</h2>
               <p className="mt-2 text-sm text-white/60">
                 Lyrics will return as soon as the music resumes.
@@ -561,7 +610,11 @@ export function PlayerScreen() {
 
               {/* Hero lyrics stage */}
               <section className="min-h-0 flex-1 self-stretch">
-                <LyricsSection savedWordSet={savedWordSet} reducedMotion={reducedMotion} />
+                <LyricsSection
+                  savedWordSet={savedWordSet}
+                  targetLanguage={targetLanguage}
+                  reducedMotion={reducedMotion}
+                />
               </section>
             </>
           )}

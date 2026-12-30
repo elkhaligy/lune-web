@@ -1,0 +1,44 @@
+services:
+  frontend:
+    # Built by "Build a version". "Deploy a version" moves the prod tag.
+    image: ghcr.io/elkhaligy/lune-web:${IMAGE_TAG:-prod}
+    pull_policy: always
+    restart: unless-stopped
+    # No published ports: attach the domain in Dokploy on service `frontend`, port 8080.
+    # Healthcheck comes from web/Dockerfile.
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
+
+  # Whole-song translation, contextual word lookup, SQLite cache, and provider fallback chain.
+  backend:
+    image: ghcr.io/elkhaligy/lune-web-backend:${IMAGE_TAG:-prod}
+    pull_policy: always
+    restart: unless-stopped
+    # No published ports: attach the API domain in Dokploy on service `backend`, port 3000.
+    # Healthcheck comes from backend/Dockerfile.
+    environment:
+      WEB_ORIGIN: ${WEB_ORIGIN:-https://lune.elkhaligy.net}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-https://api-lune.elkhaligy.net}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      AI_PROVIDERS_JSON: ${AI_PROVIDERS_JSON:-}
+      AI_DAILY_TOKENS_TOTAL: ${AI_DAILY_TOKENS_TOTAL:-2000000}
+      AI_DAILY_TOKENS_PER_ADDRESS: ${AI_DAILY_TOKENS_PER_ADDRESS:-150000}
+      AI_OUTPUT_TOKEN_WEIGHT: ${AI_OUTPUT_TOKEN_WEIGHT:-4}
+      AI_REQUEST_TIMEOUT_MS: ${AI_REQUEST_TIMEOUT_MS:-25000}
+    volumes:
+      - data:/app/data
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+
+volumes:
+  # Cached translations and daily usage counters. Fixed name survives Dokploy recreates.
+  data:
+    name: lune-data

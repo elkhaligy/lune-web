@@ -20,6 +20,7 @@ interface LyricsPanelProps {
   isTranslating: boolean
   translationError: string | null
   showTranslation: boolean
+  targetLanguage?: string
   loopedLineIndex: number | null
   isManualScrolling: boolean
   reducedMotion: boolean
@@ -35,12 +36,16 @@ interface LyricsPanelProps {
     lineStartSeconds: number | null,
     anchor: WordAnchor,
     pausesSong: boolean,
+    prevLine?: string,
+    nextLine?: string,
   ) => void
 }
 
 interface LyricRowProps {
   index: number
   line: LyricLine
+  prevLine: string
+  nextLine: string
   isTimed: boolean
   isCurrent: boolean
   isPast: boolean
@@ -60,6 +65,8 @@ interface LyricRowProps {
     lineStartSeconds: number | null,
     anchor: WordAnchor,
     pausesSong: boolean,
+    prevLine?: string,
+    nextLine?: string,
   ) => void
 }
 
@@ -88,6 +95,8 @@ export function computeLyricBlurFilter(distance: number | null, isClear: boolean
 const LyricRow = memo(function LyricRow({
   index,
   line,
+  prevLine,
+  nextLine,
   isTimed,
   isCurrent,
   isPast,
@@ -133,9 +142,9 @@ const LyricRow = memo(function LyricRow({
 
   const handleWordTap = useCallback(
     (token: string, anchor: WordAnchor, pausesSong: boolean) => {
-      onWordTap(token, line.text, line.startSeconds, anchor, pausesSong)
+      onWordTap(token, line.text, line.startSeconds, anchor, pausesSong, prevLine, nextLine)
     },
-    [onWordTap, line.text, line.startSeconds],
+    [onWordTap, line.text, line.startSeconds, prevLine, nextLine],
   )
 
   return (
@@ -235,6 +244,7 @@ export function LyricsPanel({
   isTranslating,
   translationError,
   showTranslation,
+  targetLanguage = 'en',
   loopedLineIndex,
   isManualScrolling,
   reducedMotion,
@@ -444,11 +454,12 @@ export function LyricsPanel({
   if (status === 'error') {
     return (
       <div
+        role="alert"
         className="lune-animated flex h-full flex-col items-center justify-center px-6 text-center lg:items-start lg:px-14 lg:text-left"
         style={{
           animation: reducedMotion
             ? 'none'
-            : 'lune-lyrics-in 450ms cubic-bezier(0.2, 0.9, 0.2, 1)',
+            : 'lune-error-in 380ms cubic-bezier(0.2, 0.9, 0.2, 1) both',
         }}
       >
         <p className="font-display text-2xl text-white/85">Could not load lyrics</p>
@@ -473,7 +484,8 @@ export function LyricsPanel({
     )
   }
 
-  const languageName = languageDisplayName(lyrics.language)
+  const languageName = lyrics.dialect?.trim() || languageDisplayName(lyrics.language)
+  const targetBadge = targetLanguage.trim().toUpperCase() || 'EN'
   const hasMetadataBadge = Boolean(isWordTimed || languageName)
   const hasNotice = Boolean(hasMetadataBadge || !lyrics.isTimed || isTranslating || translationError)
 
@@ -509,7 +521,7 @@ export function LyricsPanel({
                       : `lune-lyrics-in ${APP_MOTION.slowMs}ms ${APP_MOTION.settleCurve}`,
                   }}
                 >
-                  {languageName} → EN
+                  {languageName} → {targetBadge}
                 </span>
               )}
             </span>
@@ -533,9 +545,15 @@ export function LyricsPanel({
           )}
           {translationError && (
             <button
+              key={`tr-err-${translationError}`}
               type="button"
               onClick={onRetryTranslation}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white/12 px-3 py-1 text-xs font-medium text-white/85 transition-colors hover:bg-white/20"
+              style={{
+                animation: reducedMotion
+                  ? 'none'
+                  : 'lune-error-in 360ms cubic-bezier(0.2, 0.9, 0.2, 1) both',
+              }}
+              className="lune-animated inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white/12 px-3 py-1 text-xs font-medium text-white/85 transition-colors hover:bg-white/20"
             >
               <RefreshCw className="h-3 w-3" />
               Translation failed · Try again
@@ -578,6 +596,8 @@ export function LyricsPanel({
                 key={index}
                 index={index}
                 line={line}
+                prevLine={lyrics.lines[index - 1]?.text ?? ''}
+                nextLine={lyrics.lines[index + 1]?.text ?? ''}
                 isTimed={lyrics.isTimed}
                 isCurrent={isCurrent}
                 isPast={isPast}

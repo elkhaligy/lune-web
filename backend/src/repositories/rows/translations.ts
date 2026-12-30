@@ -1,0 +1,72 @@
+export interface AiProviderConfig {
+  readonly name: string
+  readonly baseUrl?: string
+  readonly apiKey: string
+  readonly model: string
+}
+
+export interface SongTranslationRow {
+  readonly sourceLanguage: string
+  readonly dialect: string
+  readonly translations: readonly string[]
+  readonly provider: string
+  readonly model: string
+}
+
+export interface SaveSongTranslationRow {
+  readonly lyricsHash: string
+  readonly targetLanguage: string
+  readonly promptVersion: number
+  readonly sourceLanguage: string
+  readonly dialect: string
+  readonly translations: readonly string[]
+  readonly provider: string
+  readonly model: string
+  readonly createdAt: number
+}
+
+export interface WordLookupRow {
+  readonly meaning: string
+  readonly lemma: string
+  readonly partOfSpeech: string
+  readonly note: string
+  readonly provider: string
+  readonly model: string
+}
+
+export interface SaveWordLookupRow {
+  readonly lookupHash: string
+  readonly targetLanguage: string
+  readonly promptVersion: number
+  readonly meaning: string
+  readonly lemma: string
+  readonly partOfSpeech: string
+  readonly note: string
+  readonly provider: string
+  readonly model: string
+  readonly createdAt: number
+}
+
+export interface ModelCompletionRequestRow {
+  readonly systemPrompt: string
+  readonly userPrompt: string
+  readonly maxOutputTokens: number
+}
+
+export interface ModelCompletionRow {
+  readonly content: string
+  readonly provider: string
+  readonly model: string
+  readonly inputTokens: number
+  readonly cachedInputTokens: number
+  readonly outputTokens: number
+}
+
+export interface ParsedModelCompletionRow<T> {
+  readonly data: T
+  readonly provider: string
+  readonly model: string
+  readonly inputTokens: number
+  readonly cachedInputTokens: number
+  readonly outputTokens: number
+}

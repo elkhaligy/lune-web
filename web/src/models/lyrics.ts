@@ -17,6 +17,8 @@ export interface Lyrics {
   readonly isTimed: boolean
   readonly isTranslated: boolean
   readonly language?: string
+  readonly dialect?: string
+  readonly translationSource?: 'ai' | 'google'
 }
 
 export interface SingingState {

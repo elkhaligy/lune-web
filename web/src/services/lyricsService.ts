@@ -6,7 +6,11 @@ import {
   findExactLrclibRecord,
   searchLrclibRecords,
 } from '@/repositories/lyricsRepository'
-import { translateText } from '@/repositories/translationRepository'
+import {
+  hasTranslationBackend,
+  translateSongWithBackend,
+  translateText,
+} from '@/repositories/translationRepository'
 import {
   candidateFromLrclib,
   chooseBestLyrics,
@@ -49,9 +53,39 @@ export async function findBestLyrics(track: Track): Promise<Result<Lyrics>> {
   return ok(chosen)
 }
 
-export async function translateLyricsLines(lyrics: Lyrics): Promise<Result<Lyrics>> {
+export async function translateLyricsLines(
+  lyrics: Lyrics,
+  track?: Pick<Track, 'title' | 'artist'>,
+  targetLanguage = TARGET_LANGUAGE,
+): Promise<Result<Lyrics>> {
   const texts = lyrics.lines.map((line) => line.text)
-  const translatedResult = await translateInBatches(texts, TARGET_LANGUAGE)
+  const normalizedTarget = targetLanguage.trim().toLowerCase() || TARGET_LANGUAGE
+
+  // Prefer context-aware backend translation when configured; seamlessly fall back to Google gtx.
+  if (hasTranslationBackend()) {
+    const backendResult = await translateSongWithBackend({
+      title: track?.title ?? '',
+      artist: track?.artist ?? '',
+      lines: texts,
+      targetLanguage: normalizedTarget,
+    })
+    if (backendResult.ok) {
+      const { translations, sourceLanguage, dialect } = backendResult.data
+      return ok({
+        isTimed: lyrics.isTimed,
+        isTranslated: true,
+        language: sourceLanguage,
+        ...(dialect ? { dialect } : {}),
+        translationSource: 'ai',
+        lines: lyrics.lines.map((line, index) => ({
+          ...line,
+          translation: translations[index] ?? '',
+        })),
+      })
+    }
+  }
+
+  const translatedResult = await translateInBatches(texts, normalizedTarget)
   if (!translatedResult.ok) return translatedResult
 
   const { translations, sourceLanguage } = translatedResult.data
@@ -59,6 +93,7 @@ export async function translateLyricsLines(lyrics: Lyrics): Promise<Result<Lyric
     isTimed: lyrics.isTimed,
     isTranslated: true,
     language: sourceLanguage,
+    translationSource: 'google',
     lines: lyrics.lines.map((line, index) => ({
       ...line,
       translation: translations[index] ?? '',

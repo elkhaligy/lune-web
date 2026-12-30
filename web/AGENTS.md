@@ -26,8 +26,10 @@ Adapted from the `french-practice` architecture for the standalone web version o
 
 Follow `../docs/design/motion.md` plus these concrete web rules:
 
+- **Nothing appears instantly.** Every screen/page (`lune-page-enter`), stage or view transition (`lune-stage-rise`), popover/dropdown (`lune-popover-in`), toast/notice (`lune-notice-in`), and error state (`lune-error-in`, keyed by message so repeated errors re-trigger) MUST enter with a deliberate GPU-composited animation. Never let a screen, dialog, menu, toast, or alert snap onto the screen un-animated.
 - **Starts fast, settles softly.** Use spring or settle curves (`src/theme/tokens.ts`); no
   ease-in on arrival, no harsh bounce, and respect `prefers-reduced-motion` everywhere.
+- **Alive and tactile.** Keep the choreographed boot curtain (`LunarBootLoader` expo upward wipe), spinning cursor-lit 3D moon (`LunarHorizon`), levitating word chips (`FloatingWordChips`), and magnetic primary buttons (`Magnetic`).
 - **Nothing jumps or hitches.** Lock dialog and card heights, use invisible layout-matching
   placeholders while loading (never grey pulsing skeletons), and smoothly fade arriving data
   and decoded cover images.

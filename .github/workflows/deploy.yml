@@ -1,9 +1,9 @@
 name: Deploy a version
 
 # Points production at one already-built version (see "Build a version"). It never
-# builds: the image of the version is the one built from its tag. It does not call
-# Dokploy: after it finishes, press Redeploy on Lune Web in Dokploy. Rolling back
-# is the exact same run with an older version.
+# builds: the images of the version are the ones built from its tag. It does not
+# call Dokploy: after it finishes, press Redeploy on Lune Web in Dokploy. Rolling
+# back is the exact same run with an older version.
 
 run-name: Deploy ${{ inputs.version }} to production
 
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: The version to run, without the v (for example 1.0.0)
+        description: The version to run, without the v (for example 1.1.0)
         type: string
         required: true
 
@@ -58,8 +58,15 @@ jobs:
             exit 1
           fi
 
+      # Older versions before the backend have no backend image, so leave backend as-is when rolling back.
       - name: Point production at the version
         run: |
+          if docker buildx imagetools inspect "$IMAGE-backend:$VERSION" > /dev/null 2>&1; then
+            docker buildx imagetools create --tag "$IMAGE-backend:prod" "$IMAGE-backend:$VERSION"
+            echo "$IMAGE-backend:prod now points at $IMAGE-backend:$VERSION"
+          else
+            echo "::warning::There is no backend image for $VERSION, so the backend stays as it is."
+          fi
           docker buildx imagetools create --tag "$IMAGE:prod" "$IMAGE:$VERSION"
           echo "$IMAGE:prod now points at $IMAGE:$VERSION"
 
@@ -68,9 +75,13 @@ jobs:
           {
             echo "### Production now points at Lune Web $VERSION"
             echo
-            echo "Image: \`$IMAGE:$VERSION\` (also \`$IMAGE:prod\`)"
+            echo "Images:"
+            echo "- \`$IMAGE:$VERSION\` (\`$IMAGE:prod\`)"
+            echo "- \`$IMAGE-backend:$VERSION\` (\`$IMAGE-backend:prod\`, when built for this version)"
             echo
-            echo "**Next:** press **Redeploy** on Lune Web in Dokploy. It pulls \`$IMAGE:prod\`."
+            echo "**Next:** press **Redeploy** on Lune Web in Dokploy. It pulls \`:prod\`."
             echo
-            echo "**Then check:** open https://lune.elkhaligy.net."
+            echo "**Then check:**"
+            echo "- \`https://lune.elkhaligy.net/version.json\` reports \`$VERSION\`"
+            echo "- \`https://api-lune.elkhaligy.net/health\` reports \`ok: true\`"
           } >> "$GITHUB_STEP_SUMMARY"

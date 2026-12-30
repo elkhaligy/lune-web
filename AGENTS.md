@@ -7,12 +7,14 @@ Standalone web companion for Lune: synced Spotify lyrics with English translatio
 ## Layout
 
 - `web/` — React + TypeScript + Vite frontend with strict layered Zustand BLoC architecture. Read [`web/AGENTS.md`](web/AGENTS.md) and [`web/ARCHITECTURE.md`](web/ARCHITECTURE.md) before changing frontend code.
-- `backend/` — Placeholder for the upcoming lightweight backend (Spotify token storage, saved words sync, preferences).
+- `backend/` — Node 24 + TypeScript + Hono + Drizzle + SQLite backend with strict 3-tier architecture (`api → services → repositories`). Read [`backend/AGENTS.md`](backend/AGENTS.md) and [`backend/README.md`](backend/README.md) before changing backend code.
+- `compose.yaml` — Dokploy production stack (`frontend` + `backend` + `lune-data` volume).
 - `docs/design/motion.md` — Shared Lune motion principles.
 
 ## Rules
 
 - Keep `web/` and `backend/` strictly layered and testable.
+- **Nothing appears instantly in `web/`:** every page/screen, step transition, popover, toast/notice, and error state must enter with a deliberate GPU-composited animation and respect `prefers-reduced-motion` (see [`web/AGENTS.md`](web/AGENTS.md)).
 - Never commit real song lyrics, personal details, Spotify tokens/keys, or `.env` files. The one exception is `docs/demo.gif`, the README's demo picture.
 - Use Conventional Commits (max 72 characters).
 
@@ -20,6 +22,7 @@ Standalone web companion for Lune: synced Spotify lyrics with English translatio
 
 ```bash
 cd web && npm run lint && npm test && npm run build
+cd backend && npm run typecheck && npm test
 ```
 
 ## Procedural skills

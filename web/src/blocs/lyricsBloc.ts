@@ -3,6 +3,7 @@ import { nowMs } from '@/devices/clockDevice'
 import type { AuthMode } from '@/models/auth'
 import type { Lyrics, SingingState } from '@/models/lyrics'
 import type { Track } from '@/models/track'
+import { findTargetLanguage } from '@/repositories/authRepository'
 import { findDemoLyrics } from '@/repositories/demoRepository'
 import { findCachedLyrics, saveCachedLyrics } from '@/repositories/lyricsRepository'
 import {
@@ -87,12 +88,13 @@ export const lyricsBloc = create<LyricsState>((set, get) => {
   const translateTrack = async (track: Track, requestId: number) => {
     const { lyrics } = get().screenData
     if (!lyrics) return
+    const targetLanguage = findTargetLanguage()
 
     set((state) => ({
       uiState: { ...state.uiState, isTranslating: true, translationError: null },
     }))
 
-    const translatedResult = await translateLyricsLines(lyrics)
+    const translatedResult = await translateLyricsLines(lyrics, track, targetLanguage)
     if (requestId !== activeRequestId) return
 
     if (!translatedResult.ok) {
@@ -106,7 +108,7 @@ export const lyricsBloc = create<LyricsState>((set, get) => {
       return
     }
 
-    saveCachedLyrics(track.id, translatedResult.data)
+    saveCachedLyrics(track.id, translatedResult.data, targetLanguage)
     set((state) => ({
       screenData: { ...state.screenData, lyrics: translatedResult.data },
       uiState: { ...state.uiState, isTranslating: false, translationError: null },
@@ -145,7 +147,8 @@ export const lyricsBloc = create<LyricsState>((set, get) => {
       return
     }
 
-    const cached = findCachedLyrics(track.id)
+    const targetLanguage = findTargetLanguage()
+    const cached = findCachedLyrics(track.id, targetLanguage)
     if (cached) {
       set((state) => ({
         screenData: {
@@ -206,7 +209,7 @@ export const lyricsBloc = create<LyricsState>((set, get) => {
     }
 
     const lyrics = found.data
-    saveCachedLyrics(track.id, lyrics)
+    saveCachedLyrics(track.id, lyrics, targetLanguage)
     set((state) => ({
       screenData: {
         trackId: track.id,

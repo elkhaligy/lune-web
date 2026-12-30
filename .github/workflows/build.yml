@@ -1,10 +1,10 @@
 name: Build a version
 
-# Runs automatically when a version tag (for example v1.0.0) is pushed or created
-# through a GitHub release. Checks the tag and the code, builds one immutable
-# Docker image for that commit, pushes it to GHCR, and creates the GitHub release
-# if it does not exist yet. Deploying it to production is a separate workflow,
-# "Deploy a version".
+# Runs automatically when a version tag (for example v1.1.0) is pushed or created
+# through a GitHub release. Checks the tag and the code, builds immutable web and
+# backend Docker images for that commit, pushes them to GHCR, and creates the
+# GitHub release if it does not exist yet. Deploying it to production is a
+# separate workflow, "Deploy a version".
 
 run-name: Build ${{ github.ref_name }}
 
@@ -77,7 +77,7 @@ jobs:
     uses: ./.github/workflows/check-code.yml
 
   build:
-    name: Build and publish the image of the version
+    name: Build and publish the images of the version
     needs: [tag, ci]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -110,12 +110,33 @@ jobs:
             exit 1
           fi
 
-      - name: Build and push the image
+      # Build the backend first so the web image marks the version as completely published.
+      - name: Build and push the backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          file: backend/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE }}-backend:${{ env.VERSION }}
+            ${{ env.IMAGE }}-backend:sha-${{ env.COMMIT }}
+          labels: |
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.revision=${{ env.COMMIT }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: Build and push the web image
         uses: docker/build-push-action@v6
         with:
           context: web
           file: web/Dockerfile
           push: true
+          build-args: |
+            VERSION=${{ env.VERSION }}
+            GIT_SHA=${{ env.COMMIT }}
+            VITE_API_URL=${{ vars.VITE_API_URL || 'https://api-lune.elkhaligy.net' }}
           tags: |
             ${{ env.IMAGE }}:${{ env.VERSION }}
             ${{ env.IMAGE }}:sha-${{ env.COMMIT }}
@@ -145,7 +166,9 @@ jobs:
           {
             echo "### Built Lune Web $VERSION"
             echo
-            echo "Image: \`$IMAGE:$VERSION\` (also \`$IMAGE:sha-$COMMIT\`)"
+            echo "Images:"
+            echo "- \`$IMAGE:$VERSION\` (also \`$IMAGE:sha-$COMMIT\`)"
+            echo "- \`$IMAGE-backend:$VERSION\` (also \`$IMAGE-backend:sha-$COMMIT\`)"
             echo
             echo "**Next:** run **Deploy a version** with version \`$VERSION\` to point production at this build."
           } >> "$GITHUB_STEP_SUMMARY"

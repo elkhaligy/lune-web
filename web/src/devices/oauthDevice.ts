@@ -27,6 +27,10 @@ export function getRedirectUri(): string {
   return `${window.location.origin}/callback`
 }
 
+export function getAppOriginUrl(): string {
+  return window.location.origin
+}
+
 export function isLocalhostOrigin(): boolean {
   return window.location.hostname === 'localhost'
 }

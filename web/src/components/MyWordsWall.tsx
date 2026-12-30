@@ -234,12 +234,30 @@ export function MyWordsWall({
 
         {/* Inline jump error or export notice */}
         {jumpError && (
-          <div className="mt-2.5 shrink-0 rounded-xl bg-rose-500/18 px-3.5 py-2 text-xs leading-relaxed text-rose-100">
+          <div
+            key={`jump-err-${jumpError}`}
+            role="alert"
+            style={{
+              animation: reducedMotion
+                ? 'none'
+                : 'lune-error-in 340ms cubic-bezier(0.2, 0.9, 0.2, 1) both',
+            }}
+            className="lune-animated mt-2.5 shrink-0 rounded-xl bg-rose-500/18 px-3.5 py-2 text-xs leading-relaxed text-rose-100"
+          >
             {jumpError}
           </div>
         )}
         {exportNotice && (
-          <div className="mt-2.5 shrink-0 rounded-xl bg-white/10 px-3.5 py-2 text-center text-xs font-medium text-white/85">
+          <div
+            key={`export-notice-${exportNotice}`}
+            role="status"
+            style={{
+              animation: reducedMotion
+                ? 'none'
+                : 'lune-notice-in 300ms cubic-bezier(0.2, 0.9, 0.2, 1) both',
+            }}
+            className="lune-animated mt-2.5 shrink-0 rounded-xl bg-white/10 px-3.5 py-2 text-center text-xs font-medium text-white/85"
+          >
             {exportNotice}
           </div>
         )}
