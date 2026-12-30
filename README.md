@@ -45,16 +45,24 @@ The full rules are in [`web/ARCHITECTURE.md`](web/ARCHITECTURE.md).
 
 ```text
 lune-web/
-├── web/        React + TypeScript + Vite frontend (layered Zustand BLoC)
-├── backend/    Upcoming lightweight backend (tokens, saved words sync)
-└── docs/       Design & motion guidelines
+├── web/          React + TypeScript + Vite frontend (layered Zustand BLoC)
+├── backend/      Node 24 + Hono + Drizzle + SQLite translation & cache backend
+├── compose.yaml  Dokploy deployment stack (frontend + backend)
+└── docs/         Design & motion guidelines
 ```
 
-## Quick Start (Web)
+## Quick Start
 
 ```bash
+# Frontend
 cd web
 npm install
+npm run dev
+
+# Backend (optional — frontend falls back to Google Translate when VITE_API_URL is unset)
+cd backend
+npm install
+cp .env.example .env   # add AI_API_KEY (e.g. Google AI Studio free tier) + optional fallbacks
 npm run dev
 ```
 
@@ -63,10 +71,8 @@ Open `http://127.0.0.1:5173`. Connect your Spotify Developer app (redirect URI `
 ## Checks
 
 ```bash
-cd web
-npm run lint
-npm test
-npm run build
+cd web && npm run lint && npm test && npm run build
+cd backend && npm run typecheck && npm test
 ```
 
 ## Planned Features

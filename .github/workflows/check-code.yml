@@ -1,8 +1,9 @@
 name: Check the code
 
-# Runs lint, unit & architecture tests, and the production Vite build on every
-# pull request and push to main. Also reusable via workflow_call so "Build a
-# version" runs the exact same checks on a tagged commit.
+# Runs lint, unit & architecture tests, typechecks, and production builds for
+# both the web app and the translation backend on every pull request and push to
+# main. Also reusable via workflow_call so "Build a version" runs the exact same
+# checks on a tagged commit.
 
 on:
   pull_request:
@@ -23,9 +24,6 @@ jobs:
     name: Run the checks
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: web
     steps:
       - name: Check out the code
         uses: actions/checkout@v4
@@ -33,18 +31,39 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: |
+            web/package-lock.json
+            backend/package-lock.json
 
-      - name: Install dependencies
+      - name: Install web dependencies
         run: npm ci --no-audit --no-fund
+        working-directory: web
 
-      - name: Lint the code
+      - name: Lint the web app
         run: npm run lint
+        working-directory: web
 
-      - name: Run the tests
+      - name: Test the web app
         run: npm test
+        working-directory: web
 
-      - name: Build the app
+      - name: Build the web app
         run: npm run build
+        working-directory: web
+
+      - name: Install backend dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: backend
+
+      - name: Typecheck the backend
+        run: npm run typecheck
+        working-directory: backend
+
+      - name: Lint the backend
+        run: web/node_modules/.bin/oxlint --deny-warnings backend/src
+
+      - name: Test the backend
+        run: npm test
+        working-directory: backend
