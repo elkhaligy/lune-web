@@ -8,6 +8,7 @@ import type {
   WordAnchor,
   WordOccurrence,
 } from '@/models/word'
+import { findTargetLanguage } from '@/repositories/authRepository'
 import {
   findPlayback,
   jumpToSongMoment,
@@ -59,6 +60,8 @@ interface WordsState {
     anchor: WordAnchor,
     pausesSong: boolean,
     songLanguage?: string,
+    prevLine?: string,
+    nextLine?: string,
   ) => Promise<void>
   closeLookup: () => void
   toggleSaveActiveWord: () => void
@@ -153,7 +156,16 @@ export const wordsBloc = create<WordsState>((set, get) => ({
     stopExportTimer = null
   },
 
-  async lookUpWord(token, line, lineStartSeconds, anchor, pausesSong, songLanguage = '') {
+  async lookUpWord(
+    token,
+    line,
+    lineStartSeconds,
+    anchor,
+    pausesSong,
+    songLanguage = '',
+    prevLine = '',
+    nextLine = '',
+  ) {
     const word = cleanWord(token)
     if (!word) return
     const requestId = ++lookupRequestId
@@ -204,7 +216,16 @@ export const wordsBloc = create<WordsState>((set, get) => ({
 
     if (saved) return
 
-    const result = await lookUpWordMeaning(word, songLanguage)
+    const result = await lookUpWordMeaning(
+      word,
+      songLanguage,
+      {
+        line,
+        prevLine,
+        nextLine,
+      },
+      findTargetLanguage(),
+    )
     if (requestId !== lookupRequestId) return
 
     set((state) => {
@@ -214,7 +235,15 @@ export const wordsBloc = create<WordsState>((set, get) => ({
         screenData: {
           ...state.screenData,
           activeLookup: result.ok
-            ? { ...current, meaning: result.data, error: null, isLoading: false }
+            ? {
+                ...current,
+                meaning: result.data.meaning,
+                lemma: result.data.lemma,
+                partOfSpeech: result.data.partOfSpeech,
+                note: result.data.note,
+                error: null,
+                isLoading: false,
+              }
             : { ...current, meaning: null, error: result.failure.message, isLoading: false },
         },
       }

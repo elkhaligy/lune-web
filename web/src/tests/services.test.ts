@@ -168,10 +168,105 @@ describe('Multi-language translation, word lookup, and RTL scripts', () => {
     const frWord = await lookUpWordMeaning('feu', 'fr')
     const ruWord = await lookUpWordMeaning('небо', 'ru')
     const arWord = await lookUpWordMeaning('حبيبي', 'ar')
-    expect(frWord.ok && frWord.data).toBe('[fr] feu')
-    expect(ruWord.ok && ruWord.data).toBe('[ru] небо')
-    expect(arWord.ok && arWord.data).toBe('[ar] حبيبي')
+    expect(frWord.ok && frWord.data.meaning).toBe('[fr] feu')
+    expect(ruWord.ok && ruWord.data.meaning).toBe('[ru] небо')
+    expect(arWord.ok && arWord.data.meaning).toBe('[ar] حبيبي')
     spy.mockRestore()
+  })
+
+  it('prefers the translation backend when configured and falls back to Google gtx on failure', async () => {
+    const hasBackendSpy = vi.spyOn(translationRepository, 'hasTranslationBackend')
+    const songBackendSpy = vi.spyOn(translationRepository, 'translateSongWithBackend')
+    const wordBackendSpy = vi.spyOn(translationRepository, 'lookupWordWithBackend')
+    const gtxSpy = vi.spyOn(translationRepository, 'translateText')
+
+    hasBackendSpy.mockReturnValue(true)
+    songBackendSpy.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        sourceLanguage: 'ar',
+        dialect: 'Egyptian Arabic',
+        translations: ['Oh night, wait for us'],
+        cached: false,
+        provider: 'gemini',
+      },
+    })
+
+    const aiLyrics = await translateLyricsLines(
+      {
+        isTimed: true,
+        isTranslated: false,
+        lines: [{ text: 'يا ليل استنانا', startSeconds: 1, translation: '', wordStarts: [] }],
+      },
+      { title: 'Moon Demo', artist: 'Invented' },
+    )
+    expect(aiLyrics.ok).toBe(true)
+    if (aiLyrics.ok) {
+      expect(aiLyrics.data.translationSource).toBe('ai')
+      expect(aiLyrics.data.dialect).toBe('Egyptian Arabic')
+      expect(aiLyrics.data.lines[0].translation).toBe('Oh night, wait for us')
+    }
+    expect(gtxSpy).not.toHaveBeenCalled()
+
+    // Backend fails -> seamlessly falls back to Google gtx
+    songBackendSpy.mockResolvedValueOnce({
+      ok: false,
+      failure: { kind: 'rateLimited', message: 'Daily cap reached', statusCode: 429 },
+    })
+    gtxSpy.mockResolvedValueOnce({
+      ok: true,
+      data: { text: 'Under the moon', sourceLanguage: 'fr' },
+    })
+
+    const fallbackLyrics = await translateLyricsLines({
+      isTimed: true,
+      isTranslated: false,
+      lines: [{ text: 'Sous la lune', startSeconds: 1, translation: '', wordStarts: [] }],
+    })
+    expect(fallbackLyrics.ok).toBe(true)
+    if (fallbackLyrics.ok) {
+      expect(fallbackLyrics.data.translationSource).toBe('google')
+      expect(fallbackLyrics.data.lines[0].translation).toBe('Under the moon')
+    }
+
+    // Contextual word lookup succeeds on backend
+    wordBackendSpy.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        meaning: 'to miss someone',
+        lemma: 'manquer',
+        partOfSpeech: 'verb',
+        note: 'inverted subject in French',
+        cached: true,
+        provider: 'martllm',
+      },
+    })
+    const aiWord = await lookUpWordMeaning('manques', 'fr', {
+      line: 'Tu me manques',
+    })
+    expect(aiWord.ok && aiWord.data).toEqual({
+      meaning: 'to miss someone',
+      lemma: 'manquer',
+      partOfSpeech: 'verb',
+      note: 'inverted subject in French',
+    })
+
+    // Contextual word lookup falls back to gtx when backend fails
+    wordBackendSpy.mockResolvedValueOnce({
+      ok: false,
+      failure: { kind: 'network', message: 'Offline' },
+    })
+    gtxSpy.mockResolvedValueOnce({
+      ok: true,
+      data: { text: 'fire', sourceLanguage: 'fr' },
+    })
+    const fallbackWord = await lookUpWordMeaning('feu', 'fr', { line: 'Un feu doux' })
+    expect(fallbackWord.ok && fallbackWord.data).toEqual({ meaning: 'fire' })
+
+    hasBackendSpy.mockRestore()
+    songBackendSpy.mockRestore()
+    wordBackendSpy.mockRestore()
+    gtxSpy.mockRestore()
   })
 })
 

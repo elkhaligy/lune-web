@@ -34,12 +34,22 @@ export interface WordAnchor {
   readonly y: number
 }
 
+export interface WordMeaning {
+  readonly meaning: string
+  readonly lemma?: string
+  readonly partOfSpeech?: string
+  readonly note?: string
+}
+
 export interface ActiveWordLookup {
   readonly word: string
   readonly occurrence: WordOccurrence
   readonly anchor: WordAnchor
   readonly pausedSong: boolean
   readonly meaning: string | null
+  readonly lemma?: string
+  readonly partOfSpeech?: string
+  readonly note?: string
   readonly error: string | null
   readonly isLoading: boolean
 }

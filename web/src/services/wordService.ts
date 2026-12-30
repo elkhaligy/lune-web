@@ -4,22 +4,61 @@ import {
   cleanWord,
   type SavedWord,
   type SongWordGroup,
+  type WordMeaning,
   type WordOccurrence,
 } from '@/models/word'
-import { translateText } from '@/repositories/translationRepository'
+import {
+  hasTranslationBackend,
+  lookupWordWithBackend,
+  translateText,
+} from '@/repositories/translationRepository'
 
 const MEANING_LANGUAGE = 'en'
 
 export { cleanWord }
 
+export interface WordLookupContext {
+  readonly line?: string
+  readonly prevLine?: string
+  readonly nextLine?: string
+}
+
 export async function lookUpWordMeaning(
   word: string,
   songLanguage = '',
-): Promise<Result<string>> {
+  context?: WordLookupContext,
+  targetLanguage = MEANING_LANGUAGE,
+): Promise<Result<WordMeaning>> {
+  const normalizedTarget = targetLanguage.trim().toLowerCase() || MEANING_LANGUAGE
+  const line = context?.line?.trim() ?? ''
+  if (line && hasTranslationBackend()) {
+    const backendResult = await lookupWordWithBackend({
+      word,
+      line,
+      prevLine: context?.prevLine?.trim() || undefined,
+      nextLine: context?.nextLine?.trim() || undefined,
+      songLanguage: songLanguage || undefined,
+      targetLanguage: normalizedTarget,
+    })
+    if (backendResult.ok) {
+      return {
+        ok: true,
+        data: {
+          meaning: backendResult.data.meaning,
+          ...(backendResult.data.lemma ? { lemma: backendResult.data.lemma } : {}),
+          ...(backendResult.data.partOfSpeech
+            ? { partOfSpeech: backendResult.data.partOfSpeech }
+            : {}),
+          ...(backendResult.data.note ? { note: backendResult.data.note } : {}),
+        },
+      }
+    }
+  }
+
   const sourceLanguage = inferWordSourceLanguage(word, songLanguage)
-  const result = await translateText(word, MEANING_LANGUAGE, sourceLanguage)
+  const result = await translateText(word, normalizedTarget, sourceLanguage)
   if (!result.ok) return result
-  return { ok: true, data: result.data.text.trim() }
+  return { ok: true, data: { meaning: result.data.text.trim() } }
 }
 
 function occurrenceKey(occurrence: WordOccurrence): string {

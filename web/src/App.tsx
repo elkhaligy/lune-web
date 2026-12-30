@@ -1,23 +1,28 @@
 import { useStore } from 'zustand'
 import { authBloc } from '@/blocs/authBloc'
-import { EclipseMark } from '@/components/BrandMark'
+import { LunarBootLoader } from '@/components/LunarBootLoader'
 import { PlayerScreen } from '@/screens/PlayerScreen'
 import { SetupScreen } from '@/screens/SetupScreen'
 
 export function App() {
   const status = useStore(authBloc, (state) => state.uiState.status)
+  const showBootCurtain = useStore(authBloc, (state) => state.uiState.showBootCurtain)
+  const reducedMotion = useStore(authBloc, (state) => state.uiState.reducedMotion)
+  const finishBootCurtain = useStore(authBloc, (state) => state.finishBootCurtain)
 
-  if (status === 'booting') {
-    return (
-      <div className="flex h-full w-full items-center justify-center bg-[#0B0716]">
-        <EclipseMark size={48} />
-      </div>
-    )
-  }
+  const isBooting = status === 'booting'
+  const showOverlay = isBooting || showBootCurtain
 
-  if (status === 'connected') {
-    return <PlayerScreen />
-  }
-
-  return <SetupScreen />
+  return (
+    <>
+      {!isBooting && (status === 'connected' ? <PlayerScreen /> : <SetupScreen />)}
+      {showOverlay && (
+        <LunarBootLoader
+          ready={!isBooting}
+          reducedMotion={reducedMotion}
+          onDone={finishBootCurtain}
+        />
+      )}
+    </>
+  )
 }

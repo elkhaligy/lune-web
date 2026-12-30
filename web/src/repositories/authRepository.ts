@@ -1,4 +1,14 @@
-import type { AuthMode, SpotifySession } from '@/models/auth'
+import {
+  fetchBackendGoogleSignInUrl,
+  fetchBackendHealth,
+  fetchBackendMe,
+  isLuneBackendConfigured,
+  saveBackendPreferences,
+  signOutBackendSession,
+  type BackendAccountMe,
+} from '@/api/luneBackendApi'
+import type { AccountPreferences, AuthMode, SpotifySession } from '@/models/auth'
+import type { Result } from '@/models/result'
 import {
   readLocalJson,
   readSessionString,
@@ -9,10 +19,12 @@ import {
 } from '@/storage/browserStorage'
 
 const CLIENT_ID_KEY = 'lune:spotify-client-id'
+const TARGET_LANGUAGE_KEY = 'lune:target-language'
 const SESSION_KEY = 'lune:spotify-session'
 const MODE_KEY = 'lune:auth-mode'
 const PKCE_VERIFIER_KEY = 'lune:pkce-verifier'
 const PKCE_CLIENT_ID_KEY = 'lune:pkce-client-id'
+const BOOT_INTRO_SEEN_KEY = 'lune:boot-intro-seen'
 
 type SessionListener = (session: SpotifySession | null, mode: AuthMode | null) => void
 const listeners = new Set<SessionListener>()
@@ -31,6 +43,15 @@ export function findSavedClientId(): string {
 
 export function saveClientId(clientId: string): void {
   writeLocalJson(CLIENT_ID_KEY, clientId.trim())
+}
+
+export function findTargetLanguage(): string {
+  const saved = readLocalJson<string>(TARGET_LANGUAGE_KEY)
+  return typeof saved === 'string' && saved.trim() ? saved.trim().toLowerCase() : 'en'
+}
+
+export function saveTargetLanguage(language: string): void {
+  writeLocalJson(TARGET_LANGUAGE_KEY, language.trim().toLowerCase() || 'en')
 }
 
 export function findSession(): SpotifySession | null {
@@ -72,9 +93,46 @@ export function consumePendingPkce(): { clientId: string; verifier: string } | n
   return { clientId, verifier }
 }
 
+export function hasSeenBootIntro(): boolean {
+  return readSessionString(BOOT_INTRO_SEEN_KEY) === '1'
+}
+
+export function markBootIntroSeen(): void {
+  writeSessionString(BOOT_INTRO_SEEN_KEY, '1')
+}
+
 export function watchAuthSession(listener: SessionListener): () => void {
   listeners.add(listener)
   return () => {
     listeners.delete(listener)
   }
+}
+
+export function hasAccountBackend(): boolean {
+  return isLuneBackendConfigured()
+}
+
+export async function findGoogleAuthAvailable(): Promise<boolean> {
+  if (!isLuneBackendConfigured()) return false
+  const result = await fetchBackendHealth()
+  return result.ok && result.data.authConfigured
+}
+
+export function findAccountMe(): Promise<Result<BackendAccountMe | null>> {
+  return fetchBackendMe()
+}
+
+export function requestGoogleSignInUrl(callbackURL: string): Promise<Result<string>> {
+  return fetchBackendGoogleSignInUrl(callbackURL)
+}
+
+export function saveAccountPreferences(params: {
+  targetLanguage?: string
+  spotifyClientId?: string
+}): Promise<Result<AccountPreferences>> {
+  return saveBackendPreferences(params)
+}
+
+export function signOutAccount(): Promise<Result<void>> {
+  return signOutBackendSession()
 }

@@ -391,8 +391,14 @@ export function PlaylistsWall({
         {/* Inline playback error notice */}
         {playError && (
           <div
+            key={`play-err-${playError}`}
+            role="alert"
             className="lune-animated mt-3 shrink-0 rounded-xl bg-rose-500/18 px-3.5 py-2.5 text-xs leading-relaxed text-rose-100 ring-1 ring-rose-300/25"
-            style={{ animation: fadeAnimation }}
+            style={{
+              animation: reducedMotion
+                ? 'none'
+                : 'lune-error-in 340ms cubic-bezier(0.2, 0.9, 0.2, 1) both',
+            }}
           >
             {playError}
           </div>

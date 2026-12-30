@@ -84,7 +84,7 @@ export function WordCard({
         </div>
 
         {/* Fixed-height answer area so nothing jumps between loading and result */}
-        <div className="mt-2 flex h-[96px] flex-col justify-between">
+        <div className="mt-2 flex h-[112px] flex-col justify-between">
           {lookup.isLoading ? (
             <div className="flex flex-1 items-center justify-center gap-1.5" aria-label="Looking up word">
               {[0, 1, 2].map((dot) => (
@@ -99,9 +99,10 @@ export function WordCard({
             </div>
           ) : lookup.error ? (
             <div
-              key="error"
+              key={`error-${lookup.error}`}
+              role="alert"
               className="lune-animated flex flex-1 items-center justify-center text-center text-xs text-white/70"
-              style={{ animation: 'lune-word-fade-in 260ms cubic-bezier(0.2, 0.9, 0.2, 1)' }}
+              style={{ animation: 'lune-error-in 340ms cubic-bezier(0.2, 0.9, 0.2, 1) both' }}
             >
               {lookup.error}
             </div>
@@ -111,9 +112,24 @@ export function WordCard({
               className="lune-animated flex h-full flex-col justify-between"
               style={{ animation: 'lune-word-fade-in 280ms cubic-bezier(0.2, 0.9, 0.2, 1)' }}
             >
-              <p className="line-clamp-2 text-[15px] leading-[1.35] font-medium text-white/80">
-                {lookup.meaning}
-              </p>
+              <div className="min-w-0">
+                <p className="line-clamp-2 text-[15px] leading-[1.3] font-medium text-white/85">
+                  {lookup.meaning}
+                </p>
+                {(lookup.lemma || lookup.partOfSpeech || lookup.note) && (
+                  <p className="mt-0.5 truncate text-[11.5px] text-white/55">
+                    {[
+                      lookup.lemma && lookup.lemma.toLowerCase() !== lookup.word.toLowerCase()
+                        ? lookup.lemma
+                        : '',
+                      lookup.partOfSpeech ?? '',
+                      lookup.note ?? '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={onToggleSave}
