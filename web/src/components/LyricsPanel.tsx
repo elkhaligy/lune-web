@@ -1,10 +1,14 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { RefreshCw, Sparkles } from 'lucide-react'
-import { LineWaveEngine } from '@/components/lineWave'
+import {
+  computeTranslationInvertOffsets,
+  LineWaveEngine,
+} from '@/components/lineWave'
 import { SungText } from '@/components/SungText'
 import type { LyricLine, Lyrics, SingingState } from '@/models/lyrics'
 import { isRightToLeftText, languageDisplayName } from '@/models/textScript'
 import type { WordAnchor } from '@/models/word'
+import { APP_MOTION } from '@/theme/tokens'
 
 interface LyricsPanelProps {
   trackKey: string
@@ -48,6 +52,7 @@ interface LyricRowProps {
   savedWordSet: ReadonlySet<string>
   cleanWordToken: (token: string) => string
   onRegisterRef: (index: number, el: HTMLDivElement | null) => void
+  onRegisterTranslationRef: (index: number, el: HTMLDivElement | null) => void
   onSelectLine: (index: number) => void
   onWordTap: (
     token: string,
@@ -94,6 +99,7 @@ const LyricRow = memo(function LyricRow({
   savedWordSet,
   cleanWordToken,
   onRegisterRef,
+  onRegisterTranslationRef,
   onSelectLine,
   onWordTap,
 }: LyricRowProps) {
@@ -116,6 +122,13 @@ const LyricRow = memo(function LyricRow({
       onRegisterRef(index, el)
     },
     [onRegisterRef, index],
+  )
+
+  const setTranslationEl = useCallback(
+    (el: HTMLDivElement | null) => {
+      onRegisterTranslationRef(index, el)
+    },
+    [onRegisterTranslationRef, index],
   )
 
   const handleWordTap = useCallback(
@@ -187,20 +200,24 @@ const LyricRow = memo(function LyricRow({
             )}
           </div>
 
-          {/* Keeps its layout height so hiding/showing English never shifts lines */}
+          {/* Keeps its layout height so hiding/showing English never shifts lines.
+              Padding lives on the measured wrapper so `offsetHeight` matches the
+              exact added row height and WAAPI reveal never fights `<p>` opacity. */}
           {line.translation && (
-            <p
-              dir={isRightToLeftText(line.translation) ? 'rtl' : 'ltr'}
-              className={`mt-2 text-[17px] leading-[1.35] font-medium text-white/78 sm:text-[18px] lg:text-[20px] ${
-                isRtl ? 'text-right' : 'text-left'
-              }`}
-              style={{
-                opacity: showTranslation || isHovered ? 1 : 0,
-                transition: reducedMotion ? 'none' : 'opacity 300ms ease-out',
-              }}
-            >
-              {line.translation}
-            </p>
+            <div ref={setTranslationEl} className="pt-2">
+              <p
+                dir={isRightToLeftText(line.translation) ? 'rtl' : 'ltr'}
+                className={`text-[17px] leading-[1.35] font-medium text-white/78 sm:text-[18px] lg:text-[20px] ${
+                  isRtl ? 'text-right' : 'text-left'
+                }`}
+                style={{
+                  opacity: showTranslation || isHovered ? 1 : 0,
+                  transition: reducedMotion ? 'none' : 'opacity 300ms ease-out',
+                }}
+              >
+                {line.translation}
+              </p>
+            </div>
           )}
         </div>
       </div>
@@ -231,10 +248,15 @@ export function LyricsPanel({
 }: LyricsPanelProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const lineRefs = useRef<Array<HTMLDivElement | null>>([])
+  const translationRefs = useRef<Array<HTMLDivElement | null>>([])
   const waveRef = useRef<LineWaveEngine | null>(null)
   const prevActiveIndexRef = useRef<number | null>(null)
   const prevTrackKeyRef = useRef<string>(trackKey)
   const prevManualRef = useRef<boolean>(isManualScrolling)
+  const prevHadLyricsRef = useRef<boolean>(Boolean(lyrics && lyrics.lines.length > 0))
+  const prevTranslatedRef = useRef<boolean>(Boolean(lyrics?.isTranslated))
+  const showTranslationRef = useRef<boolean>(showTranslation)
+  showTranslationRef.current = showTranslation
   const activeIndex = singing.lineIndex
 
   const getWave = () => {
@@ -246,6 +268,10 @@ export function LyricsPanel({
     lineRefs.current[index] = el
   }, [])
 
+  const registerTranslationRef = useCallback((index: number, el: HTMLDivElement | null) => {
+    translationRefs.current[index] = el
+  }, [])
+
   useEffect(() => {
     return () => waveRef.current?.cancelAll()
   }, [])
@@ -254,26 +280,104 @@ export function LyricsPanel({
   useLayoutEffect(() => {
     waveRef.current?.cancelAll()
     lineRefs.current.length = lyrics?.lines.length ?? 0
+    translationRefs.current.length = lyrics?.lines.length ?? 0
     if (containerRef.current) {
       containerRef.current.scrollTop = 0
     }
   }, [trackKey, lyrics?.lines.length])
 
-  // Exact Lune wave scroll: jump scrollTop to target, push every line visually
-  // back by `distance`, and let each line glide home on its own staggered spring.
-  // When only translations arrive for the same line, hold scroll silently (no wave).
+  // Exact Lune wave scroll + translation-arrival FLIP spread:
+  // - When a line becomes current: jump scrollTop to target, push visible rows
+  //   back by `distance`, and let each line glide home on its staggered spring.
+  // - When translations arrive for the current track: anchor scroll to keep the
+  //   current (or visible) line in view, invert every row back to its exact
+  //   pre-translation screen pixel, and glide room open as translations fade in.
   useLayoutEffect(() => {
     const isNewTrack = prevTrackKeyRef.current !== trackKey
     const lineChanged = prevActiveIndexRef.current !== activeIndex
     const resynced = prevManualRef.current && !isManualScrolling
+    const hasLyrics = Boolean(lyrics && lyrics.lines.length > 0)
+    const isTranslated = Boolean(lyrics?.isTranslated)
+    const translationsJustArrived =
+      !isNewTrack && prevHadLyricsRef.current && !prevTranslatedRef.current && isTranslated
+
     prevTrackKeyRef.current = trackKey
     prevActiveIndexRef.current = activeIndex
     prevManualRef.current = isManualScrolling
+    prevHadLyricsRef.current = hasLyrics
+    prevTranslatedRef.current = isTranslated
+
+    const container = containerRef.current
+    if (!container || !lyrics || lyrics.lines.length === 0) return
+
+    if (translationsJustArrived) {
+      const addedHeights = lyrics.lines.map(
+        (_, index) => translationRefs.current[index]?.offsetHeight ?? 0,
+      )
+      const totalAdded = addedHeights.reduce((sum, height) => sum + height, 0)
+      if (totalAdded > 0) {
+        const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight)
+        const prevScrollTop = container.scrollTop
+        let anchorIndex = 0
+        let targetTop = prevScrollTop
+
+        if (!isManualScrolling && activeIndex !== null && lineRefs.current[activeIndex]) {
+          anchorIndex = activeIndex
+          const targetEl = lineRefs.current[activeIndex]
+          const rawTarget =
+            targetEl.offsetTop -
+            container.clientHeight * FOLLOW_ALIGNMENT +
+            targetEl.clientHeight * 0.5
+          targetTop = Math.max(0, Math.min(maxScroll, Math.round(rawTarget)))
+        } else {
+          // Keep the reader's focal line anchored during manual scroll or untimed lyrics.
+          const focalY = prevScrollTop + container.clientHeight * FOLLOW_ALIGNMENT
+          let bestDistance = Number.POSITIVE_INFINITY
+          let bestPrefix = 0
+          let prefix = 0
+          for (let i = 0; i < lyrics.lines.length; i++) {
+            const rowEl = lineRefs.current[i]
+            const added = addedHeights[i]
+            if (rowEl) {
+              const oldTop = rowEl.offsetTop - prefix
+              const oldHeight = Math.max(0, rowEl.offsetHeight - added)
+              const dist = Math.abs(oldTop + oldHeight * 0.5 - focalY)
+              if (dist < bestDistance) {
+                bestDistance = dist
+                anchorIndex = i
+                bestPrefix = prefix
+              }
+            }
+            prefix += added
+          }
+          const rawTarget = prevScrollTop + bestPrefix + (addedHeights[anchorIndex] ?? 0) * 0.5
+          targetTop = Math.max(0, Math.min(maxScroll, Math.round(rawTarget)))
+        }
+
+        container.scrollTop = targetTop
+        const actualScrollDelta = container.scrollTop - prevScrollTop
+
+        if (reducedMotion) {
+          waveRef.current?.cancelAll()
+          return
+        }
+
+        const invertOffsets = computeTranslationInvertOffsets(addedHeights, actualScrollDelta)
+        getWave().spread(
+          invertOffsets,
+          anchorIndex,
+          lineRefs.current,
+          translationRefs.current,
+          showTranslationRef.current,
+          Date.now(),
+        )
+        return
+      }
+    }
 
     if (isManualScrolling || activeIndex === null) return
-    const container = containerRef.current
     const targetEl = lineRefs.current[activeIndex]
-    if (!container || !targetEl) return
+    if (!targetEl) return
 
     const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight)
     const rawTarget =
@@ -396,7 +500,18 @@ export function LyricsPanel({
                 </>
               )}
               {isWordTimed && languageName && <span className="text-white/45">·</span>}
-              {languageName && <span>{languageName} → EN</span>}
+              {languageName && (
+                <span
+                  className="lune-animated"
+                  style={{
+                    animation: reducedMotion
+                      ? 'none'
+                      : `lune-lyrics-in ${APP_MOTION.slowMs}ms ${APP_MOTION.settleCurve}`,
+                  }}
+                >
+                  {languageName} → EN
+                </span>
+              )}
             </span>
           )}
           {!lyrics.isTimed && (
@@ -405,7 +520,14 @@ export function LyricsPanel({
             </span>
           )}
           {isTranslating && (
-            <span className="inline-flex items-center rounded-full bg-white/8 px-3 py-1 text-xs font-medium text-white/65 backdrop-blur-md">
+            <span
+              className="lune-animated inline-flex items-center rounded-full bg-white/8 px-3 py-1 text-xs font-medium text-white/65 backdrop-blur-md"
+              style={{
+                animation: reducedMotion
+                  ? 'none'
+                  : `lune-lyrics-in ${APP_MOTION.slowMs}ms ${APP_MOTION.settleCurve}`,
+              }}
+            >
               Translating…
             </span>
           )}
@@ -467,6 +589,7 @@ export function LyricsPanel({
                 savedWordSet={savedWordSet}
                 cleanWordToken={cleanWordToken}
                 onRegisterRef={registerLineRef}
+                onRegisterTranslationRef={registerTranslationRef}
                 onSelectLine={onSelectLine}
                 onWordTap={onWordTap}
               />
