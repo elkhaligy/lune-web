@@ -52,6 +52,8 @@ export interface ActiveWordLookup {
   readonly hasContextMeaning: boolean
   /** In-context meaning, or the saved one for a word already kept. */
   readonly meaning: string | null
+  /** Why the in-context meaning could not be fetched, to show in its place. */
+  readonly contextError: string | null
   readonly lemma?: string
   readonly partOfSpeech?: string
   readonly note?: string

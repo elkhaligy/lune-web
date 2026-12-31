@@ -138,13 +138,13 @@ export function WordCard({
             <>
               <div className="min-w-0">
                 {(lookup.hasContextMeaning || !lookup.meaning) && (
-                  <Answer label="Translation" text={lookup.quickMeaning} lines="line-clamp-1" />
+                  <Answer label="Translation" text={lookup.quickMeaning === '' ? 'Not available' : lookup.quickMeaning} lines="line-clamp-1" />
                 )}
                 {lookup.hasContextMeaning ? (
                   <div className="mt-2 border-t border-white/12 pt-2">
                     <Answer
                       label="In this song"
-                      text={isSameAsQuick ? 'Same as above' : lookup.meaning}
+                      text={lookup.contextError ?? (isSameAsQuick ? 'Same as above' : lookup.meaning)}
                       lines="line-clamp-2"
                     />
                   </div>

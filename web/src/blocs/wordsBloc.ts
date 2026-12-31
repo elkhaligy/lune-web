@@ -212,6 +212,7 @@ export const wordsBloc = create<WordsState>((set, get) => ({
       quickMeaning: null,
       hasContextMeaning,
       meaning: saved?.meaning ?? null,
+      contextError: null,
       error: null,
       isLoading: !saved,
     }
@@ -243,8 +244,8 @@ export const wordsBloc = create<WordsState>((set, get) => ({
       const result = await lookUpQuickMeaning(word, songLanguage, targetLanguage)
       update((current) => {
         if (result.ok) return { quickMeaning: result.data.meaning, error: null }
-        // Only a failure of every answer asked for is worth an error.
-        if (current.hasContextMeaning) return {}
+        // With a second answer on the card, only this one is marked missing.
+        if (current.hasContextMeaning) return { quickMeaning: '' }
         return { error: result.failure.message, isLoading: false }
       })
       if (!hasContextMeaning && result.ok) update(() => ({ isLoading: false }))
@@ -252,14 +253,10 @@ export const wordsBloc = create<WordsState>((set, get) => ({
 
     const askContext = async () => {
       const result = await lookUpContextMeaning(word, songLanguage, context, targetLanguage)
-      update((current) =>
+      update(() =>
         result.ok
           ? { ...result.data, error: null, isLoading: false }
-          : {
-              hasContextMeaning: false,
-              error: current.quickMeaning ? null : result.failure.message,
-              isLoading: false,
-            },
+          : { contextError: result.failure.message, isLoading: false },
       )
     }
 

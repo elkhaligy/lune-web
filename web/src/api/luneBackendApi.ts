@@ -254,7 +254,7 @@ export async function fetchBackendWordLookup(params: {
     })
 
     if (response.status === 429) {
-      return err('rateLimited', 'Backend lookup limit reached.', 429)
+      return err('rateLimited', 'AI limit reached. Try again later.', 429)
     }
     if (!response.ok) {
       return err('network', `Backend word lookup unavailable (${response.status}).`, response.status)
