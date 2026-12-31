@@ -32,7 +32,9 @@ import {
   countDistinctSongs,
   formatWordsExport,
   groupWordsBySong,
-  lookUpWordMeaning,
+  canExplainInContext,
+  lookUpContextMeaning,
+  lookUpQuickMeaning,
   toggleWordInList,
 } from '@/services/wordService'
 
@@ -186,9 +188,9 @@ describe('Multi-language translation, word lookup, and RTL scripts', () => {
       expect(mixedResult.data.language).toBeTruthy()
     }
 
-    const frWord = await lookUpWordMeaning('feu', 'fr')
-    const ruWord = await lookUpWordMeaning('небо', 'ru')
-    const arWord = await lookUpWordMeaning('حبيبي', 'ar')
+    const frWord = await lookUpQuickMeaning('feu', 'fr')
+    const ruWord = await lookUpQuickMeaning('небо', 'ru')
+    const arWord = await lookUpQuickMeaning('حبيبي', 'ar')
     expect(frWord.ok && frWord.data.meaning).toBe('[fr] feu')
     expect(ruWord.ok && ruWord.data.meaning).toBe('[ru] небо')
     expect(arWord.ok && arWord.data.meaning).toBe('[ar] حبيبي')
@@ -262,9 +264,9 @@ describe('Multi-language translation, word lookup, and RTL scripts', () => {
         provider: 'martllm',
       },
     })
-    const aiWord = await lookUpWordMeaning('manques', 'fr', {
-      line: 'Tu me manques',
-    })
+    expect(canExplainInContext({ line: 'Tu me manques' })).toBe(true)
+    expect(canExplainInContext({ line: '  ' })).toBe(false)
+    const aiWord = await lookUpContextMeaning('manques', 'fr', { line: 'Tu me manques' })
     expect(aiWord.ok && aiWord.data).toEqual({
       meaning: 'to miss someone',
       lemma: 'manquer',
@@ -272,17 +274,13 @@ describe('Multi-language translation, word lookup, and RTL scripts', () => {
       note: 'inverted subject in French',
     })
 
-    // Contextual word lookup falls back to gtx when backend fails
-    wordBackendSpy.mockResolvedValueOnce({
-      ok: false,
-      failure: { kind: 'network', message: 'Offline' },
-    })
+    // The plain translation is asked for separately and never uses the backend.
     gtxSpy.mockResolvedValueOnce({
       ok: true,
-      data: { text: 'fire', sourceLanguage: 'fr' },
+      data: { text: 'fire\n', sourceLanguage: 'fr' },
     })
-    const fallbackWord = await lookUpWordMeaning('feu', 'fr', { line: 'Un feu doux' })
-    expect(fallbackWord.ok && fallbackWord.data).toEqual({ meaning: 'fire' })
+    const quickWord = await lookUpQuickMeaning('feu', 'fr')
+    expect(quickWord.ok && quickWord.data).toEqual({ meaning: 'fire' })
 
     hasBackendSpy.mockRestore()
     songBackendSpy.mockRestore()

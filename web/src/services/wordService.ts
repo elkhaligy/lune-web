@@ -23,42 +23,53 @@ export interface WordLookupContext {
   readonly nextLine?: string
 }
 
-export async function lookUpWordMeaning(
+function targetOrDefault(targetLanguage: string): string {
+  return targetLanguage.trim().toLowerCase() || MEANING_LANGUAGE
+}
+
+/** Whether a meaning that fits the lyric line can be asked for. */
+export function canExplainInContext(context?: WordLookupContext): boolean {
+  return Boolean(context?.line?.trim()) && hasTranslationBackend()
+}
+
+/** Plain translation of the word on its own: fast, but blind to idioms. */
+export async function lookUpQuickMeaning(
   word: string,
   songLanguage = '',
-  context?: WordLookupContext,
   targetLanguage = MEANING_LANGUAGE,
 ): Promise<Result<WordMeaning>> {
-  const normalizedTarget = targetLanguage.trim().toLowerCase() || MEANING_LANGUAGE
-  const line = context?.line?.trim() ?? ''
-  if (line && hasTranslationBackend()) {
-    const backendResult = await lookupWordWithBackend({
-      word,
-      line,
-      prevLine: context?.prevLine?.trim() || undefined,
-      nextLine: context?.nextLine?.trim() || undefined,
-      songLanguage: songLanguage || undefined,
-      targetLanguage: normalizedTarget,
-    })
-    if (backendResult.ok) {
-      return {
-        ok: true,
-        data: {
-          meaning: backendResult.data.meaning,
-          ...(backendResult.data.lemma ? { lemma: backendResult.data.lemma } : {}),
-          ...(backendResult.data.partOfSpeech
-            ? { partOfSpeech: backendResult.data.partOfSpeech }
-            : {}),
-          ...(backendResult.data.note ? { note: backendResult.data.note } : {}),
-        },
-      }
-    }
-  }
-
   const sourceLanguage = inferWordSourceLanguage(word, songLanguage)
-  const result = await translateText(word, normalizedTarget, sourceLanguage)
+  const result = await translateText(word, targetOrDefault(targetLanguage), sourceLanguage)
   if (!result.ok) return result
   return { ok: true, data: { meaning: result.data.text.trim() } }
+}
+
+/** The AI's meaning of the word in this lyric line. */
+export async function lookUpContextMeaning(
+  word: string,
+  songLanguage: string,
+  context: WordLookupContext,
+  targetLanguage = MEANING_LANGUAGE,
+): Promise<Result<WordMeaning>> {
+  const result = await lookupWordWithBackend({
+    word,
+    line: context.line?.trim() ?? '',
+    prevLine: context.prevLine?.trim() || undefined,
+    nextLine: context.nextLine?.trim() || undefined,
+    songLanguage: songLanguage || undefined,
+    targetLanguage: targetOrDefault(targetLanguage),
+  })
+  if (!result.ok) return result
+  const { meaning, lemma, partOfSpeech, note } = result.data
+  return {
+    ok: true,
+    data: {
+      meaning,
+      ...(lemma ? { lemma } : {}),
+      ...(partOfSpeech ? { partOfSpeech } : {}),
+      ...(note ? { note } : {}),
+    },
+  }
 }
 
 function occurrenceKey(occurrence: WordOccurrence): string {

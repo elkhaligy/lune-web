@@ -8,6 +8,7 @@ import { findDemoLyrics } from '@/repositories/demoRepository'
 import { findCachedLyrics, saveCachedLyrics } from '@/repositories/lyricsRepository'
 import {
   findPlayback,
+  resumeLivePlayback,
   seekLivePlayback,
   watchPlayback,
   watchTrack,
@@ -316,6 +317,7 @@ export const lyricsBloc = create<LyricsState>((set, get) => {
         uiState: { ...state.uiState, isManualScrolling: false },
       }))
       void seekLivePlayback(startSeconds, nowMs())
+      void resumeLivePlayback(nowMs())
     },
 
     stepLine(delta: -1 | 1) {
