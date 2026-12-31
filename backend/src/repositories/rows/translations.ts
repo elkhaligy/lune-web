@@ -3,6 +3,9 @@ export interface AiProviderConfig {
   readonly baseUrl?: string
   readonly apiKey: string
   readonly model: string
+  /** $ per 1M tokens; sent as MartLLM's `provider.max_price`. */
+  readonly maxPrice?: { readonly prompt: number; readonly completion: number }
+  readonly reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high'
 }
 
 export interface SongTranslationRow {
@@ -55,6 +58,7 @@ export interface ModelCompletionRequestRow {
 
 export interface ModelCompletionRow {
   readonly content: string
+  readonly finishReason?: string
   readonly provider: string
   readonly model: string
   readonly inputTokens: number
