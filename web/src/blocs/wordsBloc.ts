@@ -26,8 +26,10 @@ import {
   countDistinctSongs,
   formatWordsExport,
   groupWordsBySong,
+  canExplainInContext,
   hasOccurrenceForContext,
-  lookUpWordMeaning,
+  lookUpContextMeaning,
+  lookUpQuickMeaning,
   removeWordFromList,
   toggleWordInList,
 } from '@/services/wordService'
@@ -168,6 +170,9 @@ export const wordsBloc = create<WordsState>((set, get) => ({
   ) {
     const word = cleanWord(token)
     if (!word) return
+    // Asking again for the word already on the card keeps it as it is.
+    const open = get().screenData.activeLookup
+    if (open && open.word === word && open.occurrence.line === line && !open.error) return
     const requestId = ++lookupRequestId
     const now = nowMs()
 
@@ -196,11 +201,16 @@ export const wordsBloc = create<WordsState>((set, get) => ({
       void pauseLivePlayback(now)
     }
 
+    const context = { line, prevLine, nextLine }
+    const hasContextMeaning = !saved && canExplainInContext(context)
+
     const activeLookup: ActiveWordLookup = {
       word,
       occurrence,
       anchor,
       pausedSong,
+      quickMeaning: null,
+      hasContextMeaning,
       meaning: saved?.meaning ?? null,
       error: null,
       isLoading: !saved,
@@ -216,38 +226,44 @@ export const wordsBloc = create<WordsState>((set, get) => ({
 
     if (saved) return
 
-    const result = await lookUpWordMeaning(
-      word,
-      songLanguage,
-      {
-        line,
-        prevLine,
-        nextLine,
-      },
-      findTargetLanguage(),
-    )
-    if (requestId !== lookupRequestId) return
-
-    set((state) => {
-      const current = state.screenData.activeLookup
-      if (!current) return state
-      return {
+    // Both answers are asked for at once; each shows as soon as it arrives.
+    const update = (change: (current: ActiveWordLookup) => Partial<ActiveWordLookup>) => {
+      const current = get().screenData.activeLookup
+      if (requestId !== lookupRequestId || !current) return
+      set((state) => ({
         screenData: {
           ...state.screenData,
-          activeLookup: result.ok
-            ? {
-                ...current,
-                meaning: result.data.meaning,
-                lemma: result.data.lemma,
-                partOfSpeech: result.data.partOfSpeech,
-                note: result.data.note,
-                error: null,
-                isLoading: false,
-              }
-            : { ...current, meaning: null, error: result.failure.message, isLoading: false },
+          activeLookup: { ...current, ...change(current) },
         },
-      }
-    })
+      }))
+    }
+    const targetLanguage = findTargetLanguage()
+
+    const askQuick = async () => {
+      const result = await lookUpQuickMeaning(word, songLanguage, targetLanguage)
+      update((current) => {
+        if (result.ok) return { quickMeaning: result.data.meaning, error: null }
+        // Only a failure of every answer asked for is worth an error.
+        if (current.hasContextMeaning) return {}
+        return { error: result.failure.message, isLoading: false }
+      })
+      if (!hasContextMeaning && result.ok) update(() => ({ isLoading: false }))
+    }
+
+    const askContext = async () => {
+      const result = await lookUpContextMeaning(word, songLanguage, context, targetLanguage)
+      update((current) =>
+        result.ok
+          ? { ...result.data, error: null, isLoading: false }
+          : {
+              hasContextMeaning: false,
+              error: current.quickMeaning ? null : result.failure.message,
+              isLoading: false,
+            },
+      )
+    }
+
+    await Promise.all([askQuick(), hasContextMeaning ? askContext() : undefined])
   },
 
   closeLookup() {
@@ -268,10 +284,11 @@ export const wordsBloc = create<WordsState>((set, get) => ({
 
   toggleSaveActiveWord() {
     const { activeLookup, savedWords } = get().screenData
-    if (!activeLookup || !activeLookup.meaning) return
+    const meaning = activeLookup?.meaning ?? activeLookup?.quickMeaning
+    if (!activeLookup || !meaning) return
     const next = toggleWordInList(savedWords, {
       word: activeLookup.word,
-      meaning: activeLookup.meaning,
+      meaning,
       occurrence: activeLookup.occurrence,
     })
     saveSavedWords(next)

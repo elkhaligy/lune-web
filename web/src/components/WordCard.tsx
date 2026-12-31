@@ -15,6 +15,34 @@ interface WordCardProps {
   onClose: () => void
 }
 
+/** One labelled answer: dots while it is on its way, then a soft fade in. */
+function Answer({ label, text, lines }: { label: string; text: string | null; lines: string }) {
+  return (
+    <div>
+      <p className="text-[10px] font-semibold tracking-wide text-white/45 uppercase">{label}</p>
+      {text === null ? (
+        <div className="flex h-5 items-center gap-1.5" aria-label="Looking up word">
+          {[0, 1, 2].map((dot) => (
+            <span
+              key={dot}
+              className="lune-animated h-1.5 w-1.5 rounded-full bg-white/80"
+              style={{ animation: `lune-dot-wave 900ms ease-in-out ${dot * 150}ms infinite` }}
+            />
+          ))}
+        </div>
+      ) : (
+        <p
+          dir="auto"
+          className={`lune-animated text-[15px] leading-[1.3] font-medium text-white/85 ${lines}`}
+          style={{ animation: 'lune-word-fade-in 280ms cubic-bezier(0.2, 0.9, 0.2, 1)' }}
+        >
+          {text}
+        </p>
+      )}
+    </div>
+  )
+}
+
 /**
  * Floating word lookup card matching Flutter's `WordCard`:
  * Fixed width and reserved meaning/button height so its size never jumps when
@@ -35,6 +63,19 @@ export function WordCard({
     : isSavedElsewhere
       ? 'Add this song'
       : 'Save word'
+  const shownMeaning = lookup.meaning ?? lookup.quickMeaning
+  const comparable = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+  const isSameAsQuick =
+    lookup.quickMeaning !== null &&
+    lookup.meaning !== null &&
+    comparable(lookup.quickMeaning) === comparable(lookup.meaning)
+  const detail = [
+    lookup.lemma && lookup.lemma.toLowerCase() !== lookup.word.toLowerCase() ? lookup.lemma : '',
+    lookup.partOfSpeech ?? '',
+    lookup.note ?? '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
   const savedLabel =
     isSavedElsewhere
       ? `Already seen in ${seenInSongsCount} ${seenInSongsCount === 1 ? 'song' : 'songs'}`
@@ -46,12 +87,11 @@ export function WordCard({
 
   return (
     <>
-      {/* Click-outside backdrop */}
-      <div aria-hidden="true" onClick={onClose} className="fixed inset-0 z-30" />
-
       <div
         role="dialog"
         aria-label={`Meaning of ${lookup.word}`}
+        // Clicks inside the card must not reach the screen, which closes it.
+        onClick={(event) => event.stopPropagation()}
         className="lune-animated lune-word-card fixed z-40 rounded-[20px] px-4 pt-3 pb-3.5 text-white shadow-[0_20px_54px_rgba(0,0,0,0.65)] backdrop-blur-3xl backdrop-saturate-150"
         style={
           {
@@ -83,21 +123,9 @@ export function WordCard({
           </button>
         </div>
 
-        {/* Fixed-height answer area so nothing jumps between loading and result */}
-        <div className="mt-2 flex h-[112px] flex-col justify-between">
-          {lookup.isLoading ? (
-            <div className="flex flex-1 items-center justify-center gap-1.5" aria-label="Looking up word">
-              {[0, 1, 2].map((dot) => (
-                <span
-                  key={dot}
-                  className="lune-animated h-2 w-2 rounded-full bg-white/80"
-                  style={{
-                    animation: `lune-dot-wave 900ms ease-in-out ${dot * 150}ms infinite`,
-                  }}
-                />
-              ))}
-            </div>
-          ) : lookup.error ? (
+        {/* Fixed-height answer area so nothing jumps as each answer arrives */}
+        <div key={lookup.word} className="mt-2 flex h-[154px] flex-col justify-between">
+          {lookup.error ? (
             <div
               key={`error-${lookup.error}`}
               role="alert"
@@ -107,39 +135,35 @@ export function WordCard({
               {lookup.error}
             </div>
           ) : (
-            <div
-              key={lookup.meaning ?? 'done'}
-              className="lune-animated flex h-full flex-col justify-between"
-              style={{ animation: 'lune-word-fade-in 280ms cubic-bezier(0.2, 0.9, 0.2, 1)' }}
-            >
+            <>
               <div className="min-w-0">
-                <p className="line-clamp-2 text-[15px] leading-[1.3] font-medium text-white/85">
-                  {lookup.meaning}
-                </p>
-                {(lookup.lemma || lookup.partOfSpeech || lookup.note) && (
-                  <p className="mt-0.5 truncate text-[11.5px] text-white/55">
-                    {[
-                      lookup.lemma && lookup.lemma.toLowerCase() !== lookup.word.toLowerCase()
-                        ? lookup.lemma
-                        : '',
-                      lookup.partOfSpeech ?? '',
-                      lookup.note ?? '',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
+                {(lookup.hasContextMeaning || !lookup.meaning) && (
+                  <Answer label="Translation" text={lookup.quickMeaning} lines="line-clamp-1" />
                 )}
+                {lookup.hasContextMeaning ? (
+                  <div className="mt-2 border-t border-white/12 pt-2">
+                    <Answer
+                      label="In this song"
+                      text={isSameAsQuick ? 'Same as above' : lookup.meaning}
+                      lines="line-clamp-2"
+                    />
+                  </div>
+                ) : (
+                  lookup.meaning && <Answer label="Meaning" text={lookup.meaning} lines="line-clamp-3" />
+                )}
+                {detail && <p className="mt-0.5 truncate text-[11.5px] text-white/55">{detail}</p>}
               </div>
               <button
                 type="button"
                 onClick={onToggleSave}
+                disabled={!shownMeaning}
                 aria-label={isSavedInContext ? 'Remove from saved words' : buttonLabel}
-                className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-white text-sm font-bold text-[#1A1030] transition-transform duration-150 hover:bg-white/92 active:scale-[0.98]"
+                className="flex h-10 w-full shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-white text-sm font-bold text-[#1A1030] transition-[transform,opacity] duration-150 hover:bg-white/92 active:scale-[0.98] disabled:cursor-default disabled:opacity-40"
               >
                 <Star className={`h-4 w-4 ${isSavedInContext ? 'fill-[#1A1030]' : ''}`} />
                 <span>{buttonLabel}</span>
               </button>
-            </div>
+            </>
           )}
         </div>
 

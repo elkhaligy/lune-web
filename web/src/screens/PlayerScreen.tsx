@@ -455,6 +455,8 @@ export function PlayerScreen() {
           : 'lune-page-enter 480ms cubic-bezier(0.2, 0.9, 0.2, 1) both',
       }}
       className="lune-animated relative flex h-full w-full flex-col overflow-hidden"
+      // A click outside the word card closes it and still does its own job.
+      onClick={activeLookup ? closeLookup : undefined}
     >
       <LiquidBackground palette={palette} reducedMotion={reducedMotion} />
 

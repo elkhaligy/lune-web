@@ -1,4 +1,5 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { LongPressEventType, useLongPress } from 'use-long-press'
 import { containsArabic, isRightToLeftText, splitLyricSegments } from '@/models/textScript'
 import type { WordAnchor } from '@/models/word'
 
@@ -232,18 +233,27 @@ export const SungText = memo(function SungText({
     return () => observer.disconnect()
   }, [segments, isCurrent, isArabic])
 
-  const triggerLookup = (
-    event: MouseEvent<HTMLSpanElement>,
-    token: string,
-    pausesSong: boolean,
-  ) => {
+  const triggerLookup = (element: Element, token: string) => {
+    const rect = element.getBoundingClientRect()
+    // Translating a word of the line being sung pauses the song to read it.
+    onWordTap(token, { x: rect.left + rect.width / 2, y: rect.top - 10 }, isCurrent)
+  }
+
+  // Touch screens have no right click (iOS sends none on a long press).
+  const hasLongPressed = useRef(false)
+  const bindLongPress = useLongPress<HTMLSpanElement>(
+    (event, { context }) => {
+      hasLongPressed.current = true
+      triggerLookup(event.target as Element, context as string)
+    },
+    { detect: LongPressEventType.Touch, threshold: 450, cancelOnMovement: 12 },
+  )
+
+  // The click that ends a long press must not also play the line.
+  const swallowLongPressClick = (event: MouseEvent) => {
+    if (!hasLongPressed.current) return
+    hasLongPressed.current = false
     event.stopPropagation()
-    const rect = event.currentTarget.getBoundingClientRect()
-    onWordTap(
-      token,
-      { x: rect.left + rect.width / 2, y: rect.top - 10 },
-      pausesSong,
-    )
   }
 
   const share = isCurrent ? Math.max(0, Math.min(1, sungShare)) : isPast ? 1 : 0
@@ -291,16 +301,13 @@ export const SungText = memo(function SungText({
                     }
                   : undefined
               }
-              onClick={
-                isCurrent
-                  ? (event) => triggerLookup(event, segment.value, true)
-                  : undefined
-              }
+              {...bindLongPress(segment.value)}
+              onClick={swallowLongPressClick}
               onContextMenu={(event) => {
                 event.preventDefault()
-                triggerLookup(event, segment.value, false)
+                triggerLookup(event.currentTarget, segment.value)
               }}
-              className={`relative inline-block ${isCurrent ? 'cursor-pointer' : ''} ${
+              className={`relative inline-block rounded-[6px] transition-[background-color,box-shadow] duration-150 [-webkit-touch-callout:none] pointer-coarse:select-none hover:bg-white/18 hover:shadow-[0_0_0_3px_rgba(255,255,255,0.18)] ${
                 isSaved
                   ? 'underline decoration-white/55 decoration-[3px] underline-offset-[5px]'
                   : ''

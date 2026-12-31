@@ -16,13 +16,13 @@ the new state back.
 This is the BLoC pattern. A bloc is written with Zustand, and sending an event is calling one
 of its functions.
 
-**Example:** the listener clicks a word in the current lyric line.
+**Example:** the listener right-clicks a word in the current lyric line.
 
 | Step | Who | Does |
 |---|---|---|
-| 1 | type 2 component (`SungText`) | notices the click and calls `onWordTap(token, rect, true)` |
+| 1 | type 2 component (`SungText`) | notices the right click (or long press) and calls `onWordTap(token, rect, true)` |
 | 2 | screen (`PlayerScreen`) | pauses playback if needed and calls `wordsBloc.lookUpWord(...)` |
-| 3 | bloc (`wordsBloc`) | cleans the word via `wordService`, asks `translationRepository`, emits the meaning |
+| 3 | bloc (`wordsBloc`) | cleans the word via `wordService`, asks `translationRepository`, emits each meaning as it arrives |
 | 4 | screen (`PlayerScreen`) | redraws: the floating word card appears over the lyrics |
 
 ## Layers
