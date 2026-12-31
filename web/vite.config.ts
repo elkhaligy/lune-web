@@ -17,4 +17,8 @@ export default defineConfig({
   resolve: {
     alias: { '@': path.resolve(import.meta.dirname, './src') },
   },
+  test: {
+    // Release builds set VITE_API_URL to production; tests must never call it.
+    env: { VITE_API_URL: '' },
+  },
 })
