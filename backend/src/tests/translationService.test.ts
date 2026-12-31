@@ -4,7 +4,10 @@ import { createAiUsageRepository } from '../repositories/aiUsageRepository.ts'
 import { openDatabase } from '../repositories/db/database.ts'
 import type { AiProviderConfig } from '../repositories/rows/translations.ts'
 import { createSongTranslationRepository } from '../repositories/songTranslationRepository.ts'
-import { createTranslationModelRepository } from '../repositories/translationModelRepository.ts'
+import {
+  buildCompletionPayload,
+  createTranslationModelRepository,
+} from '../repositories/translationModelRepository.ts'
 import { createWordLookupRepository } from '../repositories/wordLookupRepository.ts'
 import { ErrorCodes } from '../services/common/result.ts'
 import type { AiBudgetPolicy } from '../services/common/tokenBudget.ts'
@@ -45,6 +48,29 @@ describe('provider config & fallback chain', () => {
       'qwen-32b',
       'mart-v1',
     ])
+  })
+
+  it('sends the price cap and thinking level only to providers that set them', () => {
+    const [capped, plain] = readConfig({
+      AI_PROVIDERS_JSON: JSON.stringify([
+        {
+          name: 'martllm',
+          apiKey: 'k1',
+          model: 'm1',
+          maxPrice: { prompt: 0.05, completion: 0.2 },
+          reasoningEffort: 'none',
+        },
+        { name: 'gemini', apiKey: 'k2', model: 'm2' },
+      ]),
+    }).providers
+    const request = { systemPrompt: 's', userPrompt: 'u', maxOutputTokens: 100 }
+
+    expect(buildCompletionPayload(capped, request)).toMatchObject({
+      provider: { max_price: { prompt: 0.05, completion: 0.2 } },
+      reasoning_effort: 'none',
+    })
+    expect(buildCompletionPayload(plain, request)).not.toHaveProperty('provider')
+    expect(buildCompletionPayload(plain, request)).not.toHaveProperty('reasoning_effort')
   })
 
   it('falls back across providers on HTTP error and invalid JSON', async () => {

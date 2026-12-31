@@ -91,6 +91,55 @@ function getDisplayNames(): Intl.DisplayNames | null {
   return cachedDisplayNames
 }
 
+export interface TextSegment {
+  readonly value: string
+  readonly start: number
+  readonly end: number
+  readonly isWord: boolean
+}
+
+// Scripts written without spaces between words, so spaces alone cannot split them.
+const UNSPACED_LETTERS =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
+const OPENING_PUNCTUATION = /^[\p{Ps}\p{Pi}]+$/u
+const dictionarySegmenter = new Intl.Segmenter(undefined, { granularity: 'word' })
+
+/**
+ * Dictionary words of one unspaced chunk. Punctuation stays on its neighbouring
+ * word, so a wrapped line never starts with "。" or ends with "「".
+ */
+function splitUnspacedWords(chunk: string): string[] {
+  const words: string[] = []
+  let opening = ''
+  for (const { segment, isWordLike } of dictionarySegmenter.segment(chunk)) {
+    if (isWordLike) {
+      words.push(opening + segment)
+      opening = ''
+    } else if (words.length === 0 || OPENING_PUNCTUATION.test(segment)) {
+      opening += segment
+    } else {
+      words[words.length - 1] += segment
+    }
+  }
+  if (opening) words.push(opening)
+  return words
+}
+
+/** A lyric line cut into tappable words and the spaces between them. */
+export function splitLyricSegments(text: string): TextSegment[] {
+  const segments: TextSegment[] = []
+  let start = 0
+  for (const chunk of text.match(/\S+|\s+/g) ?? []) {
+    const isWord = /\S/.test(chunk)
+    const values = isWord && UNSPACED_LETTERS.test(chunk) ? splitUnspacedWords(chunk) : [chunk]
+    for (const value of values) {
+      segments.push({ value, start, end: start + value.length, isWord })
+      start += value.length
+    }
+  }
+  return segments
+}
+
 /** Whether `text` contains Arabic-script cursive letters (Arabic, Persian, Urdu, etc.). */
 export function containsArabic(text: string): boolean {
   return ARABIC_LETTERS.test(text)

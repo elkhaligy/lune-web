@@ -5,6 +5,7 @@ import {
   inferWordSourceLanguage,
   isRightToLeftText,
   languageDisplayName,
+  splitLyricSegments,
 } from '@/models/textScript'
 import { cleanWord } from '@/models/word'
 import * as translationRepository from '@/repositories/translationRepository'
@@ -34,6 +35,26 @@ import {
   lookUpWordMeaning,
   toggleWordInList,
 } from '@/services/wordService'
+
+describe('tappable words', () => {
+  const words = (text: string) =>
+    splitLyricSegments(text)
+      .filter((segment) => segment.isWord)
+      .map((segment) => segment.value)
+
+  it('splits Japanese into words, keeping punctuation on its neighbour', () => {
+    expect(words('「青い空」を見た。')).toEqual(['「青い', '空」', 'を', '見', 'た。'])
+    expect(cleanWord('「青い')).toBe('青い')
+  })
+
+  it('leaves spaced scripts whole and covers the line exactly', () => {
+    expect(words("L'été, c'est fini !")).toEqual(["L'été,", "c'est", 'fini', '!'])
+    const line = '夜の Moonlight、 歌う'
+    const segments = splitLyricSegments(line)
+    expect(segments.map((segment) => segment.value).join('')).toBe(line)
+    expect(segments.every((s) => line.slice(s.start, s.end) === s.value)).toBe(true)
+  })
+})
 
 describe('LRC parser & lyrics matching', () => {
   it('parses line and word timestamps in order', () => {

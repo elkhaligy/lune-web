@@ -33,6 +33,26 @@ function isUnsupportedResponseFormatError(error: unknown): boolean {
   return message.includes('response_format') || message.includes('json_object')
 }
 
+/** Chat request body, including the optional per-provider price cap and thinking level. */
+export function buildCompletionPayload(
+  provider: AiProviderConfig,
+  request: ModelCompletionRequestRow,
+) {
+  return {
+    model: provider.model,
+    temperature: 0.2,
+    max_tokens: request.maxOutputTokens,
+    messages: [
+      { role: 'system' as const, content: request.systemPrompt },
+      { role: 'user' as const, content: request.userPrompt },
+    ],
+    ...(provider.maxPrice != null ? { provider: { max_price: provider.maxPrice } } : {}),
+    ...(provider.reasoningEffort != null
+      ? { reasoning_effort: provider.reasoningEffort }
+      : {}),
+  }
+}
+
 async function callOpenAiCompatibleProviderAsync(
   provider: AiProviderConfig,
   request: ModelCompletionRequestRow,
@@ -45,15 +65,7 @@ async function callOpenAiCompatibleProviderAsync(
     maxRetries: 0,
   })
 
-  const basePayload = {
-    model: provider.model,
-    temperature: 0.2,
-    max_tokens: request.maxOutputTokens,
-    messages: [
-      { role: 'system' as const, content: request.systemPrompt },
-      { role: 'user' as const, content: request.userPrompt },
-    ],
-  }
+  const basePayload = buildCompletionPayload(provider, request)
 
   let completion
   try {
@@ -73,6 +85,7 @@ async function callOpenAiCompatibleProviderAsync(
 
   return {
     content,
+    finishReason: completion.choices[0]?.finish_reason ?? '',
     provider: provider.name,
     model: completion.model || provider.model,
     inputTokens: usage?.prompt_tokens ?? 0,
@@ -133,7 +146,8 @@ export function createTranslationModelRepository(options: {
           const response = await callProvider(provider, request, options.timeoutMs)
           const parsed = parse(response.content)
           if (parsed == null) {
-            lastReason = 'invalid structured response'
+            // "length" means the answer was cut off at max_tokens.
+            lastReason = `invalid structured response (finish_reason=${response.finishReason || 'unknown'})`
             onFailure(provider.name, lastReason)
             continue
           }

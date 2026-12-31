@@ -1,5 +1,5 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
-import { containsArabic, isRightToLeftText } from '@/models/textScript'
+import { containsArabic, isRightToLeftText, splitLyricSegments } from '@/models/textScript'
 import type { WordAnchor } from '@/models/word'
 
 interface SungTextProps {
@@ -10,13 +10,6 @@ interface SungTextProps {
   savedWordSet: ReadonlySet<string>
   cleanWordToken: (token: string) => string
   onWordTap: (token: string, anchor: WordAnchor, pausesSong: boolean) => void
-}
-
-interface TextSegment {
-  value: string
-  start: number
-  end: number
-  isWord: boolean
 }
 
 export interface VisualRow {
@@ -48,22 +41,6 @@ export interface MeasuredLayout {
 const EDGE_PER_FONT_SIZE = 1.1
 const GLOW_WIDTH_PER_FONT_SIZE = 2.8
 const GLOW_PAD = 40
-
-function splitSegments(text: string): TextSegment[] {
-  const segments: TextSegment[] = []
-  const regex = /(\S+|\s+)/g
-  let match: RegExpExecArray | null
-  while ((match = regex.exec(text)) !== null) {
-    const value = match[0]
-    segments.push({
-      value,
-      start: match.index,
-      end: match.index + value.length,
-      isWord: /\S/.test(value),
-    })
-  }
-  return segments
-}
 
 /**
  * Maps `share` (0..1 letter share from Lune's syllable/word-timing algorithm)
@@ -157,7 +134,7 @@ export const SungText = memo(function SungText({
   cleanWordToken,
   onWordTap,
 }: SungTextProps) {
-  const segments = useMemo(() => splitSegments(text), [text])
+  const segments = useMemo(() => splitLyricSegments(text), [text])
   const isRtl = isRightToLeftText(text)
   const isArabic = containsArabic(text)
   const containerRef = useRef<HTMLDivElement>(null)

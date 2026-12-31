@@ -9,6 +9,12 @@ const providerJsonSchema = z.array(
     baseUrl: z.string().trim().optional(),
     apiKey: z.string().trim().default(''),
     model: z.string().trim().min(1),
+    // MartLLM price ceiling in $ per 1M tokens; a pricier call is refused and not billed.
+    maxPrice: z
+      .object({ prompt: z.number().positive(), completion: z.number().positive() })
+      .optional(),
+    // Lower thinking for reasoning models (e.g. Gemini) to answer sooner.
+    reasoningEffort: z.enum(['none', 'minimal', 'low', 'medium', 'high']).optional(),
   }),
 )
 
@@ -47,6 +53,8 @@ function readProviders(
         baseUrl: item.baseUrl || undefined,
         apiKey: item.apiKey,
         model: item.model,
+        maxPrice: item.maxPrice,
+        reasoningEffort: item.reasoningEffort,
       })
     }
     return providers
