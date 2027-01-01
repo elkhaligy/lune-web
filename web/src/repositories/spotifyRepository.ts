@@ -9,6 +9,7 @@ import {
   sendSpotifyCommand,
   startSpotifyPlayback,
 } from '@/api/spotifyApi'
+import { resetSpotifyRateLimit } from '@/api/spotifyRateLimit'
 import type { SpotifySession } from '@/models/auth'
 import type { PlaylistPage, PlaylistTracksPage } from '@/models/playlist'
 import { err, ok, type Result } from '@/models/result'
@@ -65,6 +66,8 @@ export async function completeSpotifyLogin(params: {
 }): Promise<Result<SpotifySession>> {
   const result = await exchangeSpotifyCode(params)
   if (result.ok) {
+    // A new sign-in may be a different developer app, so drop the old app's cooldown.
+    resetSpotifyRateLimit()
     saveSession(result.data)
   }
   return result

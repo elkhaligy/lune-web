@@ -103,8 +103,8 @@ describe('playlistsBloc track search & paced scanning', () => {
     expect(mockFindPlaylistTracks).toHaveBeenCalledTimes(2)
     expect(playlistsBloc.getState().screenData.filteredTracks).toHaveLength(0)
 
-    // Pace delay (300ms) triggers page 3 fetch and finds Arabic match
-    await vi.advanceTimersByTimeAsync(300)
+    // Pace delay (1s) triggers page 3 fetch and finds Arabic match
+    await vi.advanceTimersByTimeAsync(1000)
     expect(mockFindPlaylistTracks).toHaveBeenCalledTimes(3)
     expect(playlistsBloc.getState().uiState.trackScanStatus).toBe('done')
     expect(playlistsBloc.getState().screenData.filteredTracks.map((m) => m.item.position)).toEqual([
