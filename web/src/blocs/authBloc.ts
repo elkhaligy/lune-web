@@ -19,6 +19,7 @@ import {
   clearSession,
   consumePendingPkce,
   findAccountMe,
+  findAiEnabled,
   findAuthMode,
   findGoogleAuthAvailable,
   findSavedClientId,
@@ -29,6 +30,7 @@ import {
   markBootIntroSeen,
   requestGoogleSignInUrl,
   saveAccountPreferences,
+  saveAiEnabled,
   saveAuthMode,
   saveClientId,
   savePendingPkce,
@@ -51,6 +53,8 @@ interface AuthState {
     mode: AuthMode | null
     accountUser: AccountUser | null
     targetLanguage: string
+    aiEnabled: boolean
+    canUseAi: boolean
     googleAuthAvailable: boolean
   }
   formInput: {
@@ -76,6 +80,7 @@ interface AuthState {
   cancelEditingSpotifyKey: () => void
   setTargetLanguage: (language: string) => void
   signOutGoogleAccount: () => Promise<void>
+  setAiEnabled: (enabled: boolean) => void
   setClientId: (clientId: string) => void
   pasteClientId: () => Promise<boolean>
   copyRedirectUri: () => Promise<void>
@@ -94,6 +99,8 @@ export const authBloc = create<AuthState>((set, get) => ({
     mode: null,
     accountUser: null,
     targetLanguage: 'en',
+    aiEnabled: findAiEnabled(),
+    canUseAi: hasAccountBackend(),
     googleAuthAvailable: false,
   },
   formInput: {
@@ -425,6 +432,13 @@ export const authBloc = create<AuthState>((set, get) => ({
     if (get().screenData.accountUser) {
       void saveAccountPreferences({ targetLanguage: normalized })
     }
+  },
+
+  setAiEnabled(enabled: boolean) {
+    saveAiEnabled(enabled)
+    set((state) => ({
+      screenData: { ...state.screenData, aiEnabled: enabled },
+    }))
   },
 
   async signOutGoogleAccount() {

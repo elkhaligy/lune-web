@@ -48,3 +48,20 @@ export interface SpotifyDevice {
   readonly type: string
   readonly isActive: boolean
 }
+
+/** A steady hue for a playlist with no cover, so each one keeps its own colour. */
+export function playlistHue(name: string): number {
+  let hash = 0
+  for (const letter of name) hash = (hash * 31 + (letter.codePointAt(0) ?? 0)) % 100_003
+  return hash % 360
+}
+
+/** One or two characters to stand in for a missing cover. */
+export function playlistInitials(name: string): string {
+  const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  const first = Array.from(words[0] ?? '')[0] ?? '♪'
+  // Only Latin letters stay readable when two are pushed together.
+  const isLatin = /^[\p{Script=Latin}\p{N}\s\p{P}]+$/u.test(name)
+  const last = isLatin && words.length > 1 ? (Array.from(words[words.length - 1])[0] ?? '') : ''
+  return (first + last).toUpperCase()
+}

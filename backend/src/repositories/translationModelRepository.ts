@@ -8,7 +8,14 @@ import type {
 
 export type ModelCallOutcome<T> =
   | { readonly ok: true; readonly value: ParsedModelCompletionRow<T> }
-  | { readonly ok: false; readonly reason: string }
+  | { readonly ok: false; readonly reason: string; readonly usage: TokenUsage }
+
+/** Tokens billed across every provider that answered, including rejected answers. */
+export interface TokenUsage {
+  readonly inputTokens: number
+  readonly cachedInputTokens: number
+  readonly outputTokens: number
+}
 
 export interface TranslationModelRepository {
   readonly isConfigured: boolean
@@ -136,8 +143,9 @@ export function createTranslationModelRepository(options: {
       request: ModelCompletionRequestRow,
       parse: (rawContent: string) => T | null,
     ): Promise<ModelCallOutcome<T>> {
+      const usage = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 }
       if (providers.length === 0) {
-        return { ok: false, reason: 'no AI provider configured' }
+        return { ok: false, reason: 'no AI provider configured', usage }
       }
 
       let lastReason = 'all providers failed'
@@ -148,6 +156,9 @@ export function createTranslationModelRepository(options: {
             request,
             Math.min(options.timeoutMs, request.timeoutMs ?? options.timeoutMs),
           )
+          usage.inputTokens += response.inputTokens
+          usage.cachedInputTokens += response.cachedInputTokens
+          usage.outputTokens += response.outputTokens
           const parsed = parse(response.content)
           if (parsed == null) {
             // "length" means the answer was cut off at max_tokens.
@@ -161,9 +172,7 @@ export function createTranslationModelRepository(options: {
               data: parsed,
               provider: response.provider,
               model: response.model,
-              inputTokens: response.inputTokens,
-              cachedInputTokens: response.cachedInputTokens,
-              outputTokens: response.outputTokens,
+              ...usage,
             },
           }
         } catch (error) {
@@ -172,7 +181,7 @@ export function createTranslationModelRepository(options: {
         }
       }
 
-      return { ok: false, reason: lastReason }
+      return { ok: false, reason: lastReason, usage }
     },
   }
 }

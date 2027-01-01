@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { ListMusic } from 'lucide-react'
+import { ListMusic, Play } from 'lucide-react'
 import { EclipseMark } from '@/components/BrandMark'
 import { centerOfButton, type OverlayOrigin } from '@/components/panelGradient'
 import { PlaylistArt } from '@/components/PlaylistsWall'
@@ -13,6 +13,7 @@ interface SpotifyConnectionStageProps {
   playingUri: string | null
   playError: string | null
   onPlayPlaylist: (playlist: PlaylistSummary) => void
+  onPreviewPlaylist: (playlist: PlaylistSummary | null) => void
 }
 
 const SHELF_SIZE = 8
@@ -30,6 +31,7 @@ export const SpotifyConnectionStage = memo(function SpotifyConnectionStage({
   playingUri,
   playError,
   onPlayPlaylist,
+  onPreviewPlaylist,
 }: SpotifyConnectionStageProps) {
   const isConnecting = status === 'idle'
 
@@ -46,11 +48,15 @@ export const SpotifyConnectionStage = memo(function SpotifyConnectionStage({
       }}
     >
       {/* Orbiting lunar eclipse centerpiece; `my-auto` on the ends centres without clipping */}
-      <div className="relative mt-auto flex h-32 w-32 shrink-0 items-center justify-center">
+      <div
+        className={`relative mt-auto flex shrink-0 items-center justify-center ${
+          isConnecting ? 'h-32 w-32' : 'h-16 w-16'
+        }`}
+      >
         {/* Soft ambient moonlight aura */}
         <div
           aria-hidden="true"
-          className="lune-animated absolute h-28 w-28 rounded-full bg-white/[0.08] blur-2xl"
+          className={`lune-animated absolute rounded-full bg-white/[0.08] blur-2xl ${isConnecting ? 'h-28 w-28' : 'h-14 w-14'}`}
           style={{
             animation: reducedMotion ? 'none' : 'lune-caption-breath 3.2s ease-in-out infinite',
           }}
@@ -59,13 +65,13 @@ export const SpotifyConnectionStage = memo(function SpotifyConnectionStage({
         {/* Inner hairline ring */}
         <div
           aria-hidden="true"
-          className="absolute h-20 w-20 rounded-full border border-white/[0.08]"
+          className={`absolute rounded-full border border-white/[0.08] ${isConnecting ? 'h-20 w-20' : 'h-11 w-11'}`}
         />
 
         {/* Outer orbital ring with luminous gliding satellite dot while connecting */}
         <div
           aria-hidden="true"
-          className="lune-animated absolute h-28 w-28 rounded-full border border-white/[0.11]"
+          className={`lune-animated absolute rounded-full border border-white/[0.11] ${isConnecting ? 'h-28 w-28' : 'h-16 w-16'}`}
           style={{
             animation:
               reducedMotion || !isConnecting ? 'none' : 'lune-orbit-spin 3.4s linear infinite',
@@ -77,7 +83,7 @@ export const SpotifyConnectionStage = memo(function SpotifyConnectionStage({
         </div>
 
         {/* Center lunar crescent */}
-        <EclipseMark size={44} reducedMotion={reducedMotion} />
+        <EclipseMark size={isConnecting ? 44 : 24} reducedMotion={reducedMotion} />
       </div>
 
       {isConnecting ? (
@@ -91,10 +97,10 @@ export const SpotifyConnectionStage = memo(function SpotifyConnectionStage({
         </p>
       ) : (
         <>
-          <h2 className="font-display mt-5 text-2xl text-white/95 sm:text-[28px]">
+          <h2 className="font-display mt-3 text-2xl text-white/95 sm:text-[28px]">
             Nothing playing yet
           </h2>
-          <p className="mt-2 max-w-sm text-sm leading-relaxed text-white/55">
+          <p className="mt-1 max-w-sm text-sm leading-relaxed text-white/75">
             Start a song on Spotify, or pick a playlist right here.
           </p>
           {playError && (
@@ -113,7 +119,10 @@ export const SpotifyConnectionStage = memo(function SpotifyConnectionStage({
           )}
 
           {playlists.length > 0 && (
-            <ul className="mt-6 grid w-full max-w-2xl shrink-0 grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <ul
+              className="mt-6 grid w-full max-w-3xl shrink-0 grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4"
+              onPointerLeave={() => onPreviewPlaylist(null)}
+            >
               {playlists.slice(0, SHELF_SIZE).map((playlist, index) => (
                 <li
                   key={playlist.id}
@@ -128,17 +137,30 @@ export const SpotifyConnectionStage = memo(function SpotifyConnectionStage({
                     type="button"
                     disabled={playingUri !== null}
                     onClick={() => onPlayPlaylist(playlist)}
+                    onPointerEnter={(event) => {
+                      if (event.pointerType === 'mouse') onPreviewPlaylist(playlist)
+                    }}
+                    onFocus={() => onPreviewPlaylist(playlist)}
+                    onBlur={() => onPreviewPlaylist(null)}
                     aria-label={`Play ${playlist.name}`}
-                    className={`flex w-full cursor-pointer flex-col items-center gap-2 rounded-2xl bg-white/[0.06] p-3 transition-[background-color,transform,opacity] duration-150 hover:bg-white/[0.12] active:scale-[0.97] ${
+                    className={`group flex w-full cursor-pointer flex-col gap-2 rounded-xl text-left outline-none active:scale-[0.97] ${
                       playingUri === playlist.uri ? 'opacity-60' : ''
                     }`}
                   >
-                    <PlaylistArt
-                      playlist={playlist}
-                      reducedMotion={reducedMotion}
-                      sizeClass="aspect-square w-full max-w-[120px]"
-                    />
-                    <span dir="auto" className="w-full truncate text-xs font-semibold text-white/85">
+                    <span className="lune-animated relative block w-full rounded-xl shadow-[0_8px_22px_rgba(0,0,0,0.5)] transition-[transform,box-shadow] duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_18px_34px_rgba(0,0,0,0.65)] group-focus-visible:ring-2 group-focus-visible:ring-white">
+                      <PlaylistArt
+                        playlist={playlist}
+                        reducedMotion={reducedMotion}
+                        sizeClass="aspect-square w-full"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="lune-animated absolute right-2 bottom-2 flex h-10 w-10 translate-y-2 items-center justify-center rounded-full bg-white text-[#14102a] opacity-0 shadow-lg transition-[opacity,transform] duration-200 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100"
+                      >
+                        <Play className="h-4 w-4 fill-current" />
+                      </span>
+                    </span>
+                    <span dir="auto" className="w-full truncate text-[13px] font-semibold text-white/90">
                       {playlist.name}
                     </span>
                   </button>

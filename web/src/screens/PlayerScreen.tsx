@@ -19,6 +19,7 @@ import { PlaylistsWall } from '@/components/PlaylistsWall'
 import { SeekBar } from '@/components/SeekBar'
 import { SongControls } from '@/components/SongControls'
 import { SpotifyConnectionStage } from '@/components/SpotifyConnectionStage'
+import { StageBackdrop } from '@/components/StageBackdrop'
 import { TopBar } from '@/components/TopBar'
 import { WordCard } from '@/components/WordCard'
 import type { AccountUser } from '@/models/auth'
@@ -355,6 +356,11 @@ function ConnectionStageSection({
   const playError = useStore(playlistsBloc, (state) => state.uiState.playError)
   const loadShelf = useStore(playlistsBloc, (state) => state.loadShelf)
   const playPlaylist = useStore(playlistsBloc, (state) => state.playPlaylist)
+  const previewPlaylist = useStore(playlistsBloc, (state) => state.previewPlaylist)
+  const handlePreview = useCallback(
+    (playlist: PlaylistSummary | null) => void previewPlaylist(playlist),
+    [previewPlaylist],
+  )
 
   useEffect(() => {
     if (status === 'noDevice') void loadShelf()
@@ -374,8 +380,17 @@ function ConnectionStageSection({
       playingUri={playingUri}
       playError={playError}
       onPlayPlaylist={handlePlay}
+      onPreviewPlaylist={handlePreview}
     />
   )
+}
+
+/**
+ * Isolated Type 3 slice so hovering a playlist only redraws the sky behind it.
+ */
+function StageBackdropSection({ reducedMotion }: { reducedMotion: boolean }) {
+  const color = useStore(playlistsBloc, (state) => state.screenData.previewColor)
+  return <StageBackdrop color={color} reducedMotion={reducedMotion} />
 }
 
 /**
@@ -394,6 +409,9 @@ export function PlayerScreen() {
   const signInWithGoogle = useStore(authBloc, (state) => state.signInWithGoogle)
   const signOutGoogleAccount = useStore(authBloc, (state) => state.signOutGoogleAccount)
   const setTargetLanguage = useStore(authBloc, (state) => state.setTargetLanguage)
+  const aiEnabled = useStore(authBloc, (state) => state.screenData.aiEnabled)
+  const canUseAi = useStore(authBloc, (state) => state.screenData.canUseAi)
+  const setAiEnabled = useStore(authBloc, (state) => state.setAiEnabled)
 
   const activeTrack = useStore(playbackBloc, (state) => state.screenData.track)
   const isPlaying = useStore(playbackBloc, (state) => state.screenData.isPlaying)
@@ -492,6 +510,13 @@ export function PlayerScreen() {
     },
     [setTargetLanguage],
   )
+  const handleAiChange = useCallback(
+    (enabled: boolean) => {
+      setAiEnabled(enabled)
+      void lyricsBloc.getState().retryTranslation()
+    },
+    [setAiEnabled],
+  )
   const handleJumpToOccurrence = useCallback(
     (occurrence: WordOccurrence, key: string) => void jumpToOccurrence(occurrence, key),
     [jumpToOccurrence],
@@ -515,6 +540,7 @@ export function PlayerScreen() {
       onClick={activeLookup ? closeLookup : undefined}
     >
       <LiquidBackground palette={palette} reducedMotion={reducedMotion} />
+      {playbackStatus === 'noDevice' && <StageBackdropSection reducedMotion={reducedMotion} />}
 
       <TopBar
         mode={mode}
@@ -714,6 +740,7 @@ export function PlayerScreen() {
           seenInSongsCount={lookupSeenInSongsCount}
           savedCount={savedWords.length}
           palette={palette}
+          reducedMotion={reducedMotion}
           onToggleSave={toggleSaveActiveWord}
           onClose={closeLookup}
         />
@@ -725,6 +752,9 @@ export function PlayerScreen() {
           mode={mode}
           targetLanguage={targetLanguage}
           canSignIn={canSignIn}
+          canUseAi={canUseAi}
+          aiEnabled={aiEnabled}
+          onAiChange={handleAiChange}
           isSigningIn={isSigningIn}
           error={authError}
           reducedMotion={reducedMotion}

@@ -20,6 +20,7 @@ import {
 
 const CLIENT_ID_KEY = 'lune:spotify-client-id'
 const TARGET_LANGUAGE_KEY = 'lune:target-language'
+const AI_ENABLED_KEY = 'lune:ai-translation'
 const SESSION_KEY = 'lune:spotify-session'
 const MODE_KEY = 'lune:auth-mode'
 const PKCE_VERIFIER_KEY = 'lune:pkce-verifier'
@@ -52,6 +53,14 @@ export function findTargetLanguage(): string {
 
 export function saveTargetLanguage(language: string): void {
   writeLocalJson(TARGET_LANGUAGE_KEY, language.trim().toLowerCase() || 'en')
+}
+
+export function findAiEnabled(): boolean {
+  return readLocalJson<boolean>(AI_ENABLED_KEY) !== false
+}
+
+export function saveAiEnabled(enabled: boolean): void {
+  writeLocalJson(AI_ENABLED_KEY, enabled)
 }
 
 export function findSession(): SpotifySession | null {

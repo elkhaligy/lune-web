@@ -32,7 +32,7 @@ const environmentSchema = z.object({
   AI_API_KEY: z.string().trim().optional(),
   AI_MODEL: z.string().trim().optional(),
   AI_DAILY_TOKENS_TOTAL: z.coerce.number().int().positive().default(2_000_000),
-  AI_DAILY_TOKENS_PER_ADDRESS: z.coerce.number().int().positive().default(150_000),
+  AI_DAILY_TOKENS_PER_ADDRESS: z.coerce.number().int().positive().default(1_000_000),
   AI_OUTPUT_TOKEN_WEIGHT: z.coerce.number().int().min(1).max(20).default(4),
   AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(2_000).max(120_000).default(25_000),
 })

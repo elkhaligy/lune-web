@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
-import { Star, X } from 'lucide-react'
+import { BorderBeam } from 'border-beam'
+import { Sparkles, Star, X } from 'lucide-react'
 import { buildPanelGradient } from '@/components/panelGradient'
 import { containsArabic, isRightToLeftText } from '@/models/textScript'
 import type { CoverPalette } from '@/models/track'
@@ -11,15 +12,18 @@ interface WordCardProps {
   seenInSongsCount: number
   savedCount: number
   palette: CoverPalette
+  reducedMotion: boolean
   onToggleSave: () => void
   onClose: () => void
 }
 
+const LABEL_CLASS = 'text-[10px] font-semibold tracking-wide uppercase'
+
 /** One labelled answer: dots while it is on its way, then a soft fade in. */
-function Answer({ label, text, lines }: { label: string; text: string | null; lines: string }) {
+function Answer({ label, text, lines }: { label?: string; text: string | null; lines: string }) {
   return (
     <div>
-      <p className="text-[10px] font-semibold tracking-wide text-white/45 uppercase">{label}</p>
+      {label && <p className={`${LABEL_CLASS} mb-0.5 text-white/45`}>{label}</p>}
       {text === null ? (
         <div className="flex h-5 items-center gap-1.5" aria-label="Looking up word">
           {[0, 1, 2].map((dot) => (
@@ -33,7 +37,7 @@ function Answer({ label, text, lines }: { label: string; text: string | null; li
       ) : (
         <p
           dir="auto"
-          className={`lune-animated text-[15px] leading-[1.3] font-medium text-white/85 ${lines}`}
+          className={`lune-animated text-[15px] leading-[1.35] font-medium text-white/90 ${lines}`}
           style={{ animation: 'lune-word-fade-in 280ms cubic-bezier(0.2, 0.9, 0.2, 1)' }}
         >
           {text}
@@ -42,6 +46,60 @@ function Answer({ label, text, lines }: { label: string; text: string | null; li
     </div>
   )
 }
+
+/** The AI answer: a light travelling round its edge, shimmering while it thinks. */
+function AiAnswer({
+  text,
+  detail,
+  reducedMotion,
+}: {
+  text: string | null
+  detail: string
+  reducedMotion: boolean
+}) {
+  const isThinking = text === null
+  return (
+    <BorderBeam
+      size="md"
+      colorVariant="colorful"
+      theme="dark"
+      borderRadius={14}
+      className="min-h-0 flex-1"
+      strength={isThinking ? 1 : 0.7}
+      duration={isThinking ? 1.6 : 3.2}
+      active={!reducedMotion}
+    >
+      <div className="h-full rounded-[14px] bg-white/[0.06] px-3 py-2.5 ring-1 ring-white/10">
+        <p className={`${LABEL_CLASS} mb-1 flex items-center gap-1.5`}>
+          <Sparkles className="h-3 w-3 text-violet-300" />
+          <span className={`lune-ai-text ${isThinking ? 'lune-ai-thinking' : ''}`}>
+            {isThinking ? 'AI is reading the line…' : 'AI · In this song'}
+          </span>
+        </p>
+        {isThinking ? (
+          <div className="flex flex-col gap-1.5 py-1" aria-label="Looking up word">
+            <span className="lune-ai-line w-11/12" />
+            <span className="lune-ai-line w-3/5" />
+          </div>
+        ) : (
+          <div
+            key={text}
+            className="lune-animated"
+            style={{ animation: 'lune-ai-reveal 700ms cubic-bezier(0.2, 0.9, 0.2, 1) both' }}
+          >
+            <Answer text={text} lines="line-clamp-2" />
+            {detail && (
+              <p className="mt-1 line-clamp-2 text-[11.5px] leading-[1.4] text-white/55">{detail}</p>
+            )}
+          </div>
+        )}
+      </div>
+    </BorderBeam>
+  )
+}
+
+/** Desktop: a word higher than this has no room for the card above it. */
+const CARD_ROOM_PX = 345
 
 /**
  * Floating word lookup card matching Flutter's `WordCard`:
@@ -54,6 +112,7 @@ export function WordCard({
   seenInSongsCount,
   savedCount,
   palette,
+  reducedMotion,
   onToggleSave,
   onClose,
 }: WordCardProps) {
@@ -64,11 +123,6 @@ export function WordCard({
       ? 'Add this song'
       : 'Save word'
   const shownMeaning = lookup.meaning ?? lookup.quickMeaning
-  const comparable = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
-  const isSameAsQuick =
-    lookup.quickMeaning !== null &&
-    lookup.meaning !== null &&
-    comparable(lookup.quickMeaning) === comparable(lookup.meaning)
   const detail = [
     lookup.lemma && lookup.lemma.toLowerCase() !== lookup.word.toLowerCase() ? lookup.lemma : '',
     lookup.partOfSpeech ?? '',
@@ -92,7 +146,9 @@ export function WordCard({
         aria-label={`Meaning of ${lookup.word}`}
         // Clicks inside the card must not reach the screen, which closes it.
         onClick={(event) => event.stopPropagation()}
-        className="lune-animated lune-word-card fixed z-40 rounded-[20px] px-4 pt-3 pb-3.5 text-white shadow-[0_20px_54px_rgba(0,0,0,0.65)] backdrop-blur-3xl backdrop-saturate-150"
+        className={`lune-animated lune-word-card fixed z-40 rounded-[20px] px-4 pt-3 pb-3.5 text-white shadow-[0_20px_54px_rgba(0,0,0,0.65)] backdrop-blur-3xl backdrop-saturate-150 ${
+          lookup.anchor.y < CARD_ROOM_PX ? 'lune-word-card-below' : ''
+        }`}
         style={
           {
             background: buildPanelGradient(palette),
@@ -124,7 +180,7 @@ export function WordCard({
         </div>
 
         {/* Fixed-height answer area so nothing jumps as each answer arrives */}
-        <div key={lookup.word} className="mt-2 flex h-[154px] flex-col justify-between">
+        <div key={lookup.word} className="mt-2.5 flex h-[224px] flex-col justify-between gap-3">
           {lookup.error ? (
             <div
               key={`error-${lookup.error}`}
@@ -136,22 +192,26 @@ export function WordCard({
             </div>
           ) : (
             <>
-              <div className="min-w-0">
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 {(lookup.hasContextMeaning || !lookup.meaning) && (
                   <Answer label="Translation" text={lookup.quickMeaning} lines="line-clamp-1" />
                 )}
                 {lookup.hasContextMeaning ? (
-                  <div className="mt-2 border-t border-white/12 pt-2">
-                    <Answer
-                      label="✦ AI · In this song"
-                      text={isSameAsQuick ? 'Same as above' : lookup.meaning}
-                      lines="line-clamp-2"
+                  <div className="mt-3 flex min-h-0 flex-1 flex-col">
+                    <AiAnswer
+                      text={lookup.meaning}
+                      detail={detail}
+                      reducedMotion={reducedMotion}
                     />
                   </div>
                 ) : (
-                  lookup.meaning && <Answer label="Meaning" text={lookup.meaning} lines="line-clamp-3" />
+                  <>
+                    {lookup.meaning && (
+                      <Answer label="Meaning" text={lookup.meaning} lines="line-clamp-3" />
+                    )}
+                    {detail && <p className="mt-1 truncate text-[11.5px] text-white/55">{detail}</p>}
+                  </>
                 )}
-                {detail && <p className="mt-0.5 truncate text-[11.5px] text-white/55">{detail}</p>}
               </div>
               <button
                 type="button"
@@ -167,7 +227,7 @@ export function WordCard({
           )}
         </div>
 
-        <p className="mt-2 text-center text-[11px] font-medium text-white/55 tabular-nums">
+        <p className="mt-2.5 text-center text-[11px] font-medium text-white/55 tabular-nums">
           {savedLabel}
         </p>
       </div>

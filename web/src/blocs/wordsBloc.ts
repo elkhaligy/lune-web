@@ -8,7 +8,7 @@ import type {
   WordAnchor,
   WordOccurrence,
 } from '@/models/word'
-import { findTargetLanguage } from '@/repositories/authRepository'
+import { findAiEnabled, findTargetLanguage } from '@/repositories/authRepository'
 import {
   findPlayback,
   jumpToSongMoment,
@@ -191,7 +191,7 @@ export const wordsBloc = create<WordsState>((set, get) => ({
 
     const context = { line, prevLine, nextLine }
     // A saved word still asks again, so both answers show for this line.
-    const hasContextMeaning = canExplainInContext(context)
+    const hasContextMeaning = canExplainInContext(context, findAiEnabled())
     const isStoredOnly = Boolean(saved) && !hasContextMeaning
 
     const activeLookup: ActiveWordLookup = {

@@ -1,3 +1,4 @@
+import { playlistHue, playlistInitials } from '@/models/playlist'
 import { describe, expect, it } from 'vitest'
 import type { PlaylistTrack } from '@/models/playlist'
 import { filterPlaylistTracks, tokenizePlaylistSearchQuery } from '@/services/playlistSearchService'
@@ -86,5 +87,19 @@ describe('playlistSearchService', () => {
 
   it('deduplicates repeated query tokens', () => {
     expect(tokenizePlaylistSearchQuery('  Été   ete  ')).toEqual(['ete'])
+  })
+})
+
+describe('stand-in covers', () => {
+  it('uses initials, joining two letters only for Latin names', () => {
+    expect(playlistInitials('My playlist #7')).toBe('M7')
+    expect(playlistInitials('Chill')).toBe('C')
+    expect(playlistInitials('ليالي القاهرة')).toBe('ل')
+    expect(playlistInitials('✨')).toBe('♪')
+  })
+
+  it('keeps one hue per name', () => {
+    expect(playlistHue('Chill')).toBe(playlistHue('Chill'))
+    expect(playlistHue('Chill')).toBeLessThan(360)
   })
 })

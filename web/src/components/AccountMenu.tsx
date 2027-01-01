@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { LogOut, Music2 } from 'lucide-react'
 import { AccountAvatar } from '@/components/AccountAvatar'
+import { AiSwitch } from '@/components/AiSwitch'
+import { SpotifySafety } from '@/components/SpotifySafety'
 import { TARGET_LANGUAGES, type AccountUser, type AuthMode } from '@/models/auth'
 
 interface AccountMenuProps {
@@ -8,6 +10,9 @@ interface AccountMenuProps {
   mode: AuthMode | null
   targetLanguage: string
   canSignIn: boolean
+  canUseAi: boolean
+  aiEnabled: boolean
+  onAiChange: (enabled: boolean) => void
   isSigningIn: boolean
   error: string | null
   reducedMotion: boolean
@@ -27,6 +32,9 @@ export function AccountMenu({
   mode,
   targetLanguage,
   canSignIn,
+  canUseAi,
+  aiEnabled,
+  onAiChange,
   isSigningIn,
   error,
   reducedMotion,
@@ -50,7 +58,7 @@ export function AccountMenu({
         onKeyDown={(event) => {
           if (event.key === 'Escape') onClose()
         }}
-        className="lune-animated absolute top-[76px] right-4 w-[min(290px,calc(100vw-32px))] origin-top-right rounded-[22px] bg-[#171026]/95 p-3 text-white shadow-[0_24px_60px_rgba(0,0,0,0.6)] ring-1 ring-white/12 outline-none backdrop-blur-2xl lg:top-[60px] lg:right-8"
+        className="lune-animated absolute top-[76px] right-4 max-h-[calc(100dvh-88px)] w-[min(290px,calc(100vw-32px))] overflow-y-auto origin-top-right rounded-[22px] bg-[#171026]/95 p-3 text-white shadow-[0_24px_60px_rgba(0,0,0,0.6)] ring-1 ring-white/12 outline-none backdrop-blur-2xl lg:top-[60px] lg:right-8"
         style={{
           animation: reducedMotion
             ? 'none'
@@ -105,6 +113,16 @@ export function AccountMenu({
             ))}
           </div>
         </div>
+
+        {canUseAi && (
+          <div className="mt-3">
+            <AiSwitch enabled={aiEnabled} reducedMotion={reducedMotion} onChange={onAiChange} />
+          </div>
+        )}
+
+        {mode === 'spotify' && (
+          <SpotifySafety reducedMotion={reducedMotion} className="mt-3" />
+        )}
 
         <div className="mt-2 border-t border-white/10 pt-2">
           <button type="button" onClick={onDisconnect} className={ROW_CLASS}>

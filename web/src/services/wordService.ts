@@ -28,8 +28,8 @@ function targetOrDefault(targetLanguage: string): string {
 }
 
 /** Whether a meaning that fits the lyric line can be asked for. */
-export function canExplainInContext(context?: WordLookupContext): boolean {
-  return Boolean(context?.line?.trim()) && hasTranslationBackend()
+export function canExplainInContext(context?: WordLookupContext, useAi = true): boolean {
+  return useAi && Boolean(context?.line?.trim()) && hasTranslationBackend()
 }
 
 /** Plain translation of the word on its own: fast, but blind to idioms. */

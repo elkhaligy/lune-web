@@ -539,8 +539,14 @@ export function LyricsPanel({
                   : `lune-lyrics-in ${APP_MOTION.slowMs}ms ${APP_MOTION.settleCurve}`,
               }}
             >
-              {lyrics.translationSource === 'ai' && <Sparkles className="h-3.5 w-3.5" />}
-              {lyrics.translationSource === 'ai' ? 'Translated by AI' : 'Google Translate'}
+              {lyrics.translationSource === 'ai' ? (
+                <>
+                  <Sparkles className="h-3.5 w-3.5 text-violet-300" />
+                  <span className="lune-ai-text">Translated by AI</span>
+                </>
+              ) : (
+                'Google Translate'
+              )}
             </span>
           )}
           {!lyrics.isTimed && (

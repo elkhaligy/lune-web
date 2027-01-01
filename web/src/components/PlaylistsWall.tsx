@@ -11,11 +11,13 @@ import {
   X,
 } from 'lucide-react'
 import { buildPanelGradient, type OverlayOrigin } from '@/components/panelGradient'
-import type {
-  PlaylistSummary,
-  PlaylistTrack,
-  PlaylistTrackMatch,
-  TextHighlightSpan,
+import {
+  type PlaylistSummary,
+  type PlaylistTrack,
+  type PlaylistTrackMatch,
+  type TextHighlightSpan,
+  playlistHue,
+  playlistInitials,
 } from '@/models/playlist'
 import { containsArabic, isRightToLeftText } from '@/models/textScript'
 import type { CoverPalette } from '@/models/track'
@@ -173,11 +175,18 @@ export function PlaylistArt({
       </div>
     )
   }
+  const hue = playlistHue(playlist.name)
   return (
     <div
-      className={`${sizeClass} flex shrink-0 items-center justify-center rounded-xl bg-white/10 text-white/55 ring-1 ring-white/12`}
+      aria-hidden="true"
+      className={`${sizeClass} @container flex shrink-0 items-center justify-center rounded-xl ring-1 ring-white/12`}
+      style={{
+        background: `linear-gradient(150deg, hsl(${hue} 65% 58%), hsl(${(hue + 40) % 360} 60% 30%))`,
+      }}
     >
-      <ListMusic className="h-5 w-5" />
+      <span className="font-display text-[34cqw] text-white/95">
+        {playlistInitials(playlist.name)}
+      </span>
     </div>
   )
 }
