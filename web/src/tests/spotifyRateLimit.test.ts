@@ -62,10 +62,31 @@ describe('spotifyRateLimit', () => {
       recordSpotifyRateLimit({ retryAfterHeader: null, nowMs: t0 + 60_000 }).retryAfterSeconds,
     ).toBe(30)
 
-    recordSpotifySuccess()
+    recordSpotifySuccess(t0 + 95_000)
     expect(
       recordSpotifyRateLimit({ retryAfterHeader: null, nowMs: t0 + 100_000 }).retryAfterSeconds,
     ).toBe(5)
+  })
+
+  it('keeps the cooldown when a slower request succeeds after the 429', () => {
+    const t0 = 2_500_000
+    recordSpotifyRateLimit({ retryAfterHeader: '20', nowMs: t0 })
+    recordSpotifySuccess(t0 + 1_000)
+    expect(getSpotifyRateLimitState(t0 + 2_000).active).toBe(true)
+  })
+
+  it('counts a burst of 429s once and waits longer on each repeated quota block', () => {
+    const body = '{"error":{"reason":"QUOTA_EXCEEDED"}}'
+    const t0 = 2_800_000
+    const hit = (nowMs: number) => recordSpotifyRateLimit({ bodyText: body, nowMs }).retryAfterSeconds
+    expect(hit(t0)).toBe(60)
+    expect(hit(t0 + 100)).toBe(60)
+    expect(hit(t0 + 61_000)).toBe(300)
+    expect(hit(t0 + 400_000)).toBe(900)
+  })
+
+  it('respects a Retry-After of several hours', () => {
+    expect(recordSpotifyRateLimit({ retryAfterHeader: '36000' }).retryAfterSeconds).toBe(36000)
   })
 
   it('marks quota-exceeded responses distinctly', () => {

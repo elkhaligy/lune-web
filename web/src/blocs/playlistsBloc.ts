@@ -27,7 +27,7 @@ export type PlaylistTrackScanStatus =
   | 'done'
 
 const SEARCH_SCAN_DEBOUNCE_MS = 250
-const SEARCH_SCAN_PACE_MS = 300
+const SEARCH_SCAN_PACE_MS = 1000
 
 interface PlaylistsState {
   screenData: {

@@ -5,6 +5,7 @@ import {
   startAnimationLoop,
   startInterval,
   startTimeout,
+  watchFocus,
   watchVisibility,
 } from '@/devices/clockDevice'
 import { prefersReducedMotion, watchReducedMotion } from '@/devices/motionDevice'
@@ -27,10 +28,14 @@ import {
   type LivePlayback,
 } from '@/repositories/playbackRepository'
 import { buildPaletteFromPixels } from '@/services/coverPaletteService'
+import { pollDelayMs } from '@/services/playbackPollingService'
 
 export type PlaybackStatus = 'idle' | 'noDevice' | 'advertisement' | 'ready' | 'error'
 
-const SPOTIFY_POLL_MS = 1800
+/** How often to check whether a poll is due (see `pollDelayMs`). */
+const POLL_CHECK_MS = 500
+/** Longer cooldowns are worth telling the listener about. */
+const NOTICE_COOLDOWN_SECONDS = 30
 const VOLUME_SHOW_MS = 1100
 /** Matches Flutter's `AppMotion.positionInterval` (100ms) for the seek bar. */
 const POSITION_EMIT_INTERVAL_MS = 100
@@ -73,11 +78,15 @@ let stopSkipTimer: (() => void) | null = null
 let stopSkipRetryTimer: (() => void) | null = null
 let stopMotionWatch: (() => void) | null = null
 let stopVisibilityWatch: (() => void) | null = null
+let stopFocusWatch: (() => void) | null = null
 let stopPlaybackWatch: (() => void) | null = null
 
 let lastPaletteUrl = ''
 let lastPositionEmitMs = 0
 let isPolling = false
+let lastPollAtMs = 0
+let lastActiveAtMs = 0
+let toldAboutLimit = false
 
 function cleanup(): void {
   stopLoop?.()
@@ -89,6 +98,7 @@ function cleanup(): void {
   stopSkipRetryTimer?.()
   stopMotionWatch?.()
   stopVisibilityWatch?.()
+  stopFocusWatch?.()
   stopPlaybackWatch?.()
   stopLoop = null
   stopPoll = null
@@ -99,6 +109,7 @@ function cleanup(): void {
   stopSkipRetryTimer = null
   stopMotionWatch = null
   stopVisibilityWatch = null
+  stopFocusWatch = null
   stopPlaybackWatch = null
 }
 
@@ -180,6 +191,7 @@ export const playbackBloc = create<PlaybackState>((set, get) => {
   const pollSpotify = async () => {
     if (isPolling || findPlayback().mode !== 'spotify' || !isDocumentVisible()) return
     isPolling = true
+    lastPollAtMs = nowMs()
     const result = await refreshSpotifyPlayback()
     isPolling = false
 
@@ -188,6 +200,13 @@ export const playbackBloc = create<PlaybackState>((set, get) => {
       // During a transient Spotify 429 cooldown, keep the local interpolated clock
       // and lyrics running undisturbed instead of replacing the screen with an error.
       if (result.failure.kind === 'rateLimited' && get().screenData.track) {
+        const isLong =
+          result.failure.isQuotaExceeded ||
+          (result.failure.retryAfterSeconds ?? 0) >= NOTICE_COOLDOWN_SECONDS
+        if (isLong && !toldAboutLimit) {
+          toldAboutLimit = true
+          showNotice(result.failure.message)
+        }
         return
       }
       set((state) => ({
@@ -197,7 +216,9 @@ export const playbackBloc = create<PlaybackState>((set, get) => {
           error: result.failure.message,
         },
       }))
+      return
     }
+    toldAboutLimit = false
   }
 
   return {
@@ -224,6 +245,9 @@ export const playbackBloc = create<PlaybackState>((set, get) => {
       cleanup()
       lastPaletteUrl = ''
       lastPositionEmitMs = 0
+      lastPollAtMs = 0
+      lastActiveAtMs = nowMs()
+      toldAboutLimit = false
 
       const reduced = prefersReducedMotion()
       stopMotionWatch = watchReducedMotion((nextReduced) => {
@@ -256,11 +280,20 @@ export const playbackBloc = create<PlaybackState>((set, get) => {
 
       if (mode === 'spotify') {
         void pollSpotify()
-        stopPoll = startInterval(SPOTIFY_POLL_MS, () => {
-          void pollSpotify()
+        stopPoll = startInterval(POLL_CHECK_MS, () => {
+          const live = findPlayback()
+          const now = nowMs()
+          if (live.isPlaying) lastActiveAtMs = now
+          const delay = pollDelayMs({ ...live, quietForMs: now - lastActiveAtMs })
+          if (now - lastPollAtMs >= delay) void pollSpotify()
         })
+        const welcomeBack = () => {
+          lastActiveAtMs = nowMs()
+          void pollSpotify()
+        }
+        stopFocusWatch = watchFocus(welcomeBack)
         stopVisibilityWatch = watchVisibility((visible) => {
-          if (visible) void pollSpotify()
+          if (visible) welcomeBack()
         })
       }
 
@@ -348,7 +381,7 @@ export const playbackBloc = create<PlaybackState>((set, get) => {
       })
       // Debounce Spotify HTTP volume writes so dragging/scrolling stays 60fps & avoids 429s.
       stopVolumeCommitTimer?.()
-      stopVolumeCommitTimer = startTimeout(120, () => {
+      stopVolumeCommitTimer = startTimeout(300, () => {
         void commitLiveVolume(nowMs()).then((result) => {
           if (!result.ok) showNotice(result.failure.message)
         })

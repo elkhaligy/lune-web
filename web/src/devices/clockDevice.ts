@@ -14,6 +14,12 @@ export function watchVisibility(onChange: (visible: boolean) => void): () => voi
   return () => document.removeEventListener('visibilitychange', handler)
 }
 
+/** Fires when the listener clicks back into Lune from another window or app. */
+export function watchFocus(onFocus: () => void): () => void {
+  window.addEventListener('focus', onFocus)
+  return () => window.removeEventListener('focus', onFocus)
+}
+
 export function startAnimationLoop(onFrame: (timestampMs: number) => void): () => void {
   let frameId = 0
   let active = true

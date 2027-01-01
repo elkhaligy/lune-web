@@ -3,11 +3,14 @@
  *
  * Every Spotify call shares one rolling 30-second rate-limit window, so pausing
  * all outgoing calls after a 429 prevents Spotify's re-arming cooldown trap.
+ * The cooldown is kept in localStorage so reloads and other tabs respect it too.
  */
 
-const FALLBACK_BACKOFF_SECONDS = [5, 10, 20, 30] as const
-const QUOTA_FALLBACK_SECONDS = 60
-const MAX_RETRY_AFTER_SECONDS = 300
+/** Used when the browser cannot read `Retry-After`. */
+const FALLBACK_BACKOFF_SECONDS = [5, 10, 20, 30, 60] as const
+const QUOTA_BACKOFF_SECONDS = [60, 300, 900, 1800] as const
+const MAX_RETRY_AFTER_SECONDS = 24 * 60 * 60
+const STORAGE_KEY = 'lune_spotify_cooldown'
 
 export interface SpotifyRateLimitState {
   readonly active: boolean
@@ -15,9 +18,34 @@ export interface SpotifyRateLimitState {
   readonly isQuotaExceeded: boolean
 }
 
-let rateLimitUntilMs = 0
-let consecutiveHits = 0
-let quotaExceeded = false
+interface Cooldown {
+  readonly untilMs: number
+  readonly hits: number
+  readonly isQuotaExceeded: boolean
+}
+
+const NO_COOLDOWN: Cooldown = { untilMs: 0, hits: 0, isQuotaExceeded: false }
+
+let memory: Cooldown = NO_COOLDOWN
+
+function readCooldown(): Cooldown {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    return raw ? (JSON.parse(raw) as Cooldown) : NO_COOLDOWN
+  } catch {
+    // Storage blocked or missing: this tab's memory still gates its own calls.
+    return memory
+  }
+}
+
+function writeCooldown(cooldown: Cooldown): void {
+  memory = cooldown
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(cooldown))
+  } catch {
+    // Memory copy above is enough for this tab.
+  }
+}
 
 export function parseRetryAfterSeconds(
   headerValue: string | null | undefined,
@@ -56,14 +84,15 @@ export function isSpotifyQuotaExceededBody(bodyText: string): boolean {
 }
 
 export function getSpotifyRateLimitState(nowMs = Date.now()): SpotifyRateLimitState {
-  const remainingMs = rateLimitUntilMs - nowMs
+  const cooldown = readCooldown()
+  const remainingMs = cooldown.untilMs - nowMs
   if (remainingMs <= 0) {
     return { active: false, retryAfterSeconds: 0, isQuotaExceeded: false }
   }
   return {
     active: true,
     retryAfterSeconds: Math.max(1, Math.ceil(remainingMs / 1000)),
-    isQuotaExceeded: quotaExceeded,
+    isQuotaExceeded: cooldown.isQuotaExceeded,
   }
 }
 
@@ -73,28 +102,30 @@ export function recordSpotifyRateLimit(options?: {
   readonly nowMs?: number
 }): { readonly retryAfterSeconds: number; readonly isQuotaExceeded: boolean } {
   const now = options?.nowMs ?? Date.now()
-  consecutiveHits += 1
+  const previous = readCooldown()
+  // Requests already in flight when the first 429 landed belong to the same hit.
+  const hits = now < previous.untilMs ? previous.hits : previous.hits + 1
 
   const isQuota = options?.bodyText ? isSpotifyQuotaExceededBody(options.bodyText) : false
   const headerSeconds = parseRetryAfterSeconds(options?.retryAfterHeader, now)
-  const fallbackIndex = Math.min(consecutiveHits - 1, FALLBACK_BACKOFF_SECONDS.length - 1)
-  const retryAfterSeconds =
-    headerSeconds ?? (isQuota ? QUOTA_FALLBACK_SECONDS : FALLBACK_BACKOFF_SECONDS[fallbackIndex])
+  const backoff = isQuota ? QUOTA_BACKOFF_SECONDS : FALLBACK_BACKOFF_SECONDS
+  const retryAfterSeconds = headerSeconds ?? backoff[Math.min(hits, backoff.length) - 1]
 
-  rateLimitUntilMs = Math.max(rateLimitUntilMs, now + retryAfterSeconds * 1000)
-  quotaExceeded = isQuota
+  writeCooldown({
+    untilMs: Math.max(previous.untilMs, now + retryAfterSeconds * 1000),
+    hits,
+    isQuotaExceeded: isQuota,
+  })
 
   return { retryAfterSeconds, isQuotaExceeded: isQuota }
 }
 
-export function recordSpotifySuccess(): void {
-  consecutiveHits = 0
-  quotaExceeded = false
-  rateLimitUntilMs = 0
+export function recordSpotifySuccess(nowMs = Date.now()): void {
+  const { untilMs, hits } = readCooldown()
+  // A slower request finishing after a 429 must not cancel the cooldown.
+  if (hits > 0 && nowMs >= untilMs) writeCooldown(NO_COOLDOWN)
 }
 
 export function resetSpotifyRateLimit(): void {
-  consecutiveHits = 0
-  quotaExceeded = false
-  rateLimitUntilMs = 0
+  writeCooldown(NO_COOLDOWN)
 }
