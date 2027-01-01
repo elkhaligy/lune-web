@@ -10,7 +10,7 @@ interface SungTextProps {
   isPast: boolean
   savedWordSet: ReadonlySet<string>
   cleanWordToken: (token: string) => string
-  onWordTap: (token: string, anchor: WordAnchor, pausesSong: boolean) => void
+  onWordTap: (token: string, anchor: WordAnchor) => void
 }
 
 export interface VisualRow {
@@ -235,8 +235,7 @@ export const SungText = memo(function SungText({
 
   const triggerLookup = (element: Element, token: string) => {
     const rect = element.getBoundingClientRect()
-    // Translating a word of the line being sung pauses the song to read it.
-    onWordTap(token, { x: rect.left + rect.width / 2, y: rect.top - 10 }, isCurrent)
+    onWordTap(token, { x: rect.left + rect.width / 2, y: rect.top - 10 })
   }
 
   // Touch screens have no right click (iOS sends none on a long press).

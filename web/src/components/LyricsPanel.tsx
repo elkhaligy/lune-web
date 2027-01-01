@@ -35,7 +35,6 @@ interface LyricsPanelProps {
     line: string,
     lineStartSeconds: number | null,
     anchor: WordAnchor,
-    pausesSong: boolean,
     prevLine?: string,
     nextLine?: string,
   ) => void
@@ -64,7 +63,6 @@ interface LyricRowProps {
     line: string,
     lineStartSeconds: number | null,
     anchor: WordAnchor,
-    pausesSong: boolean,
     prevLine?: string,
     nextLine?: string,
   ) => void
@@ -141,8 +139,8 @@ const LyricRow = memo(function LyricRow({
   )
 
   const handleWordTap = useCallback(
-    (token: string, anchor: WordAnchor, pausesSong: boolean) => {
-      onWordTap(token, line.text, line.startSeconds, anchor, pausesSong, prevLine, nextLine)
+    (token: string, anchor: WordAnchor) => {
+      onWordTap(token, line.text, line.startSeconds, anchor, prevLine, nextLine)
     },
     [onWordTap, line.text, line.startSeconds, prevLine, nextLine],
   )
@@ -150,8 +148,8 @@ const LyricRow = memo(function LyricRow({
   return (
     <div
       ref={setRowEl}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
+      onPointerEnter={(event) => setIsHovered(event.pointerType === 'mouse')}
+      onPointerLeave={() => setIsHovered(false)}
       onClick={() => {
         if (line.startSeconds !== null) {
           onSelectLine(index)
@@ -487,7 +485,7 @@ export function LyricsPanel({
   const languageName = lyrics.dialect?.trim() || languageDisplayName(lyrics.language)
   const targetBadge = targetLanguage.trim().toUpperCase() || 'EN'
   const hasMetadataBadge = Boolean(isWordTimed || languageName)
-  const hasNotice = Boolean(hasMetadataBadge || !lyrics.isTimed || isTranslating || translationError)
+  const hasNotice = Boolean(hasMetadataBadge || lyrics.translationSource || !lyrics.isTimed || isTranslating || translationError)
 
   return (
     <div className="relative flex h-full flex-col overflow-hidden">
@@ -498,9 +496,9 @@ export function LyricsPanel({
             <span
               title={
                 isWordTimed && languageName
-                  ? `Words light up as they are sung · Detected ${languageName}, translated to English`
+                  ? `Words light up as they are sung · Detected ${languageName}, translated to ${targetBadge}`
                   : languageName
-                    ? `Detected ${languageName}, translated to English`
+                    ? `Detected ${languageName}, translated to ${targetBadge}`
                     : 'Words light up as they are sung'
               }
               className="inline-flex items-center gap-1.5 rounded-full bg-white/8 px-3 py-1 text-xs font-medium text-white/75 backdrop-blur-md"
@@ -524,6 +522,25 @@ export function LyricsPanel({
                   {languageName} → {targetBadge}
                 </span>
               )}
+            </span>
+          )}
+          {lyrics.translationSource && (
+            <span
+              key={lyrics.translationSource}
+              title={
+                lyrics.translationSource === 'ai'
+                  ? 'This song was translated by AI, so it can make mistakes'
+                  : 'AI was not available, so this is a Google translation'
+              }
+              className="lune-animated inline-flex items-center gap-1.5 rounded-full bg-white/8 px-3 py-1 text-xs font-medium text-white/75 backdrop-blur-md"
+              style={{
+                animation: reducedMotion
+                  ? 'none'
+                  : `lune-lyrics-in ${APP_MOTION.slowMs}ms ${APP_MOTION.settleCurve}`,
+              }}
+            >
+              {lyrics.translationSource === 'ai' && <Sparkles className="h-3.5 w-3.5" />}
+              {lyrics.translationSource === 'ai' ? 'Translated by AI' : 'Google Translate'}
             </span>
           )}
           {!lyrics.isTimed && (

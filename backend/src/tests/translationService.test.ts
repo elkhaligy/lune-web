@@ -341,3 +341,24 @@ describe('provider config & fallback chain', () => {
     database.connection.close()
   })
 })
+
+describe('per-request provider timeout', () => {
+  it('shortens the configured timeout so the fallback can answer in time', async () => {
+    const seen: number[] = []
+    const repository = createTranslationModelRepository({
+      providers: [{ name: 'martllm', apiKey: 'k1', model: 'm1' }],
+      timeoutMs: 25_000,
+      onProviderFailure: () => {},
+      callProvider: async (_provider, _request, timeoutMs) => {
+        seen.push(timeoutMs)
+        throw new Error('down')
+      },
+    })
+    const request = { systemPrompt: 's', userPrompt: 'u', maxOutputTokens: 10 }
+
+    await repository.completeJsonAsync({ ...request, timeoutMs: 5_500 }, () => null)
+    await repository.completeJsonAsync({ ...request, timeoutMs: 60_000 }, () => null)
+
+    expect(seen).toEqual([5_500, 25_000])
+  })
+})

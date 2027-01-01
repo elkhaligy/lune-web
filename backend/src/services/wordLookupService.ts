@@ -18,6 +18,9 @@ import {
   WORD_PROMPT_VERSION,
 } from './prompts/translationPrompts.ts'
 
+/** The app waits 12s, so two providers must fit inside that. */
+const PROVIDER_TIMEOUT_MS = 5_500
+
 export function createWordLookupService(parts: {
   wordLookupRepository: WordLookupRepository
   aiUsageRepository: AiUsageRepository
@@ -97,7 +100,7 @@ export function createWordLookupService(parts: {
         })
 
         const outcome = await parts.translationModelRepository.completeJsonAsync(
-          { systemPrompt, userPrompt, maxOutputTokens: 220 },
+          { systemPrompt, userPrompt, maxOutputTokens: 220, timeoutMs: PROVIDER_TIMEOUT_MS },
           parseWordLookupResponse,
         )
         if (!outcome.ok) {

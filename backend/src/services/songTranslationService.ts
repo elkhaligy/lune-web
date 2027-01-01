@@ -19,6 +19,9 @@ import {
   SONG_PROMPT_VERSION,
 } from './prompts/translationPrompts.ts'
 
+/** The app waits 40s, so two providers must fit inside that. */
+const PROVIDER_TIMEOUT_MS = 18_000
+
 export function createSongTranslationService(parts: {
   songTranslationRepository: SongTranslationRepository
   aiUsageRepository: AiUsageRepository
@@ -107,7 +110,7 @@ export function createSongTranslationService(parts: {
         const maxOutputTokens = Math.min(8192, Math.max(1200, indexedLines.length * 45))
 
         const outcome = await parts.translationModelRepository.completeJsonAsync(
-          { systemPrompt, userPrompt, maxOutputTokens },
+          { systemPrompt, userPrompt, maxOutputTokens, timeoutMs: PROVIDER_TIMEOUT_MS },
           (raw) =>
             parseSongTranslationResponse(raw, input.lines.length, expectedIndices, targetLanguage),
         )

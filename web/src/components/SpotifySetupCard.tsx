@@ -381,7 +381,7 @@ export function SpotifySetupCard({
             <button
               type="button"
               onClick={onContinueWithoutAccount}
-              className="mt-4 cursor-pointer text-xs font-semibold text-white/55 transition-colors hover:text-white/85"
+              className="mt-2 cursor-pointer px-4 py-3 text-xs font-semibold text-white/55 transition-colors hover:text-white/85"
             >
               Continue without an account
             </button>

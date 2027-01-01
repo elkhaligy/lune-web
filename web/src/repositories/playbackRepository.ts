@@ -232,13 +232,6 @@ export async function toggleLivePlayback(nowMs: number): Promise<Result<void>> {
   return result
 }
 
-/** Optimistically pauses if currently playing; rolls back silently on failure. */
-export async function pauseLivePlayback(nowMs: number): Promise<boolean> {
-  if (!current.isPlaying) return false
-  const result = await toggleLivePlayback(nowMs)
-  return result.ok
-}
-
 export async function resumeLivePlayback(nowMs: number): Promise<void> {
   if (current.isPlaying) return
   await toggleLivePlayback(nowMs)

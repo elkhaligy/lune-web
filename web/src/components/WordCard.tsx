@@ -117,7 +117,7 @@ export function WordCard({
             type="button"
             onClick={onClose}
             aria-label="Close word card"
-            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/60 transition-colors hover:bg-white/12 hover:text-white"
+            className="-mr-2 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/60 transition-colors hover:bg-white/12 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -143,7 +143,7 @@ export function WordCard({
                 {lookup.hasContextMeaning ? (
                   <div className="mt-2 border-t border-white/12 pt-2">
                     <Answer
-                      label="In this song"
+                      label="✦ AI · In this song"
                       text={isSameAsQuick ? 'Same as above' : lookup.meaning}
                       lines="line-clamp-2"
                     />

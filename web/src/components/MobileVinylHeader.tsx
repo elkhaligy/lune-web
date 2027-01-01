@@ -1,13 +1,14 @@
 import { memo, useRef, useState, type PointerEvent } from 'react'
-import { ListMusic, LogOut, Star } from 'lucide-react'
+import { ListMusic, Star } from 'lucide-react'
+import { AccountAvatar } from '@/components/AccountAvatar'
 import { centerOfButton, type OverlayOrigin } from '@/components/panelGradient'
-import type { AuthMode } from '@/models/auth'
+import type { AccountUser } from '@/models/auth'
 import { containsArabic, isRightToLeftText } from '@/models/textScript'
 import type { Track } from '@/models/track'
 
 interface MobileVinylHeaderProps {
   track: Track
-  mode: AuthMode | null
+  user: AccountUser | null
   isPlaying: boolean
   positionSeconds: number
   durationSeconds: number
@@ -17,7 +18,7 @@ interface MobileVinylHeaderProps {
   onOpenCover: () => void
   onOpenPlaylists: (origin: OverlayOrigin) => void
   onOpenWords: (origin: OverlayOrigin) => void
-  onDisconnect: () => void
+  onOpenAccount: () => void
 }
 
 const LIQUID_PILL_CLASS =
@@ -40,7 +41,7 @@ function formatTime(totalSeconds: number): string {
  */
 export const MobileVinylHeader = memo(function MobileVinylHeader({
   track,
-  mode,
+  user,
   positionSeconds,
   durationSeconds,
   savedWordsCount,
@@ -49,7 +50,7 @@ export const MobileVinylHeader = memo(function MobileVinylHeader({
   onOpenCover,
   onOpenPlaylists,
   onOpenWords,
-  onDisconnect,
+  onOpenAccount,
 }: MobileVinylHeaderProps) {
   const pillRef = useRef<HTMLDivElement>(null)
   const dragStartXRef = useRef<number | null>(null)
@@ -125,7 +126,7 @@ export const MobileVinylHeader = memo(function MobileVinylHeader({
           {/* Crisp 40px album cover thumbnail */}
           <div
             key={track.id}
-            className="lune-animated h-10 w-10 shrink-0 overflow-hidden rounded-full bg-white/10 shadow-[0_4px_14px_rgba(0,0,0,0.45)] ring-1 ring-white/15"
+            className="lune-animated h-10 w-10 shrink-0 overflow-hidden max-[359px]:hidden rounded-full bg-white/10 shadow-[0_4px_14px_rgba(0,0,0,0.45)] ring-1 ring-white/15"
             style={{
               animation: reducedMotion
                 ? 'none'
@@ -187,7 +188,7 @@ export const MobileVinylHeader = memo(function MobileVinylHeader({
             onClick={(event) => onOpenPlaylists(centerOfButton(event))}
             aria-label="Spotify playlists"
             title="Spotify playlists"
-            className="flex h-10 w-9 cursor-pointer items-center justify-center rounded-full text-white/85 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/60"
+            className="flex h-11 w-9 min-[360px]:w-10 cursor-pointer items-center justify-center rounded-full text-white/85 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/60"
           >
             <ListMusic className="h-[18px] w-[18px]" />
           </button>
@@ -197,7 +198,7 @@ export const MobileVinylHeader = memo(function MobileVinylHeader({
             onClick={(event) => onOpenWords(centerOfButton(event))}
             aria-label="My saved words"
             title="My saved words"
-            className="relative flex h-10 w-9 cursor-pointer items-center justify-center rounded-full text-white/85 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/60"
+            className="relative flex h-11 w-9 min-[360px]:w-10 cursor-pointer items-center justify-center rounded-full text-white/85 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/60"
           >
             <Star className="h-[18px] w-[18px]" />
             {savedWordsCount > 0 && (
@@ -209,12 +210,12 @@ export const MobileVinylHeader = memo(function MobileVinylHeader({
 
           <button
             type="button"
-            onClick={onDisconnect}
-            aria-label={mode === 'demo' ? 'Connect Spotify' : 'Disconnect Spotify'}
-            title={mode === 'demo' ? 'Connect Spotify' : 'Disconnect Spotify'}
-            className="flex h-10 w-9 cursor-pointer items-center justify-center rounded-full text-white/75 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/60"
+            onClick={onOpenAccount}
+            aria-label="Account and settings"
+            title="Account and settings"
+            className="flex h-11 w-9 min-[360px]:w-10 cursor-pointer items-center justify-center rounded-full outline-none transition-colors hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/60"
           >
-            <LogOut className="h-[17px] w-[17px]" />
+            <AccountAvatar user={user} sizeClass="h-6 w-6" />
           </button>
         </div>
       </div>

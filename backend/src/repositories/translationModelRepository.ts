@@ -143,7 +143,11 @@ export function createTranslationModelRepository(options: {
       let lastReason = 'all providers failed'
       for (const provider of providers) {
         try {
-          const response = await callProvider(provider, request, options.timeoutMs)
+          const response = await callProvider(
+            provider,
+            request,
+            Math.min(options.timeoutMs, request.timeoutMs ?? options.timeoutMs),
+          )
           const parsed = parse(response.content)
           if (parsed == null) {
             // "length" means the answer was cut off at max_tokens.

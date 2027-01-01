@@ -58,6 +58,8 @@ interface PlaylistsState {
   open: (mode: AuthMode) => void
   close: () => void
   openDrawer: () => Promise<void>
+  /** Loads playlists for the quiet stage without opening the drawer. */
+  loadShelf: () => Promise<void>
   closeDrawer: () => void
   refreshPlaylists: () => Promise<void>
   loadMorePlaylists: () => Promise<void>
@@ -351,6 +353,10 @@ export const playlistsBloc = create<PlaylistsState>((set, get) => {
       if (status === 'idle' || status === 'error' || status === 'needsReconnect') {
         await loadPlaylists(false)
       }
+    },
+
+    async loadShelf() {
+      if (get().uiState.status === 'idle') await loadPlaylists(false)
     },
 
     closeDrawer() {
