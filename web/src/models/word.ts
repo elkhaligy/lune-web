@@ -45,7 +45,6 @@ export interface ActiveWordLookup {
   readonly word: string
   readonly occurrence: WordOccurrence
   readonly anchor: WordAnchor
-  readonly pausedSong: boolean
   /** Plain translation of the word alone; arrives first. */
   readonly quickMeaning: string | null
   /** Whether the AI's in-context meaning is asked for too. */

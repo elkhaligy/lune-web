@@ -20,8 +20,8 @@ of its functions.
 
 | Step | Who | Does |
 |---|---|---|
-| 1 | type 2 component (`SungText`) | notices the right click (or long press) and calls `onWordTap(token, rect, true)` |
-| 2 | screen (`PlayerScreen`) | pauses playback if needed and calls `wordsBloc.lookUpWord(...)` |
+| 1 | type 2 component (`SungText`) | notices the right click (or long press) and calls `onWordTap(token, rect)` |
+| 2 | screen (`PlayerScreen`) | calls `wordsBloc.lookUpWord(...)`; the song keeps playing |
 | 3 | bloc (`wordsBloc`) | cleans the word via `wordService`, asks `translationRepository`, emits each meaning as it arrives |
 | 4 | screen (`PlayerScreen`) | redraws: the floating word card appears over the lyrics |
 

@@ -184,7 +184,7 @@ export function MyWordsWall({
         aria-modal={isOpen}
         aria-label="My saved words"
         onClick={(event) => event.stopPropagation()}
-        className="lune-animated flex h-[min(600px,calc(100vh-100px))] w-full max-w-[540px] flex-col rounded-[22px] p-5 text-white shadow-[0_28px_80px_rgba(0,0,0,0.68)] backdrop-blur-3xl backdrop-saturate-150 lg:h-[min(600px,calc(100vh-92px))]"
+        className="lune-animated flex h-[calc(100dvh-100px)] w-full max-w-[540px] flex-col rounded-[22px] p-5 text-white shadow-[0_28px_80px_rgba(0,0,0,0.68)] backdrop-blur-3xl backdrop-saturate-150 lg:h-[min(600px,calc(100dvh-92px))]"
         style={{
           background: buildPanelGradient(palette),
           opacity: isOpen ? 1 : 0,
@@ -214,7 +214,7 @@ export function MyWordsWall({
                 onClick={onExport}
                 aria-label="Export words as file"
                 title="Export words as a file"
-                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white/8 text-white/75 transition-colors hover:bg-white/18 hover:text-white"
+                className="flex h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11 cursor-pointer items-center justify-center rounded-full bg-white/8 text-white/75 transition-colors hover:bg-white/18 hover:text-white"
               >
                 <Download className="h-4 w-4" />
               </button>
@@ -225,7 +225,7 @@ export function MyWordsWall({
               onClick={onClose}
               aria-label="Close my words"
               title="Back to the song"
-              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white/8 text-white/80 transition-colors hover:bg-white/18 hover:text-white"
+              className="flex h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11 cursor-pointer items-center justify-center rounded-full bg-white/8 text-white/80 transition-colors hover:bg-white/18 hover:text-white"
             >
               <X className="h-5 w-5" />
             </button>
@@ -273,7 +273,7 @@ export function MyWordsWall({
                 onChange={(event) => onSearchChange(event.target.value)}
                 placeholder="Search words or songs…"
                 aria-label="Search saved words"
-                className="h-9 w-full rounded-full bg-white/[0.07] pr-3.5 pl-9 text-sm text-white placeholder-white/45 outline-none transition-colors focus:bg-white/[0.12]"
+                className="h-9 w-full rounded-full bg-white/[0.07] pr-3.5 pl-9 text-sm pointer-coarse:h-11 pointer-coarse:text-base text-white placeholder-white/45 outline-none transition-colors focus:bg-white/[0.12]"
               />
             </div>
 
@@ -327,7 +327,7 @@ export function MyWordsWall({
               <p className="text-sm leading-relaxed text-white/65">
                 No words saved yet.
                 <br />
-                Tap any word while listening to save it with its exact song moment.
+                Press and hold (or right-click) a word while listening to save it with its exact song moment.
               </p>
             </div>
           ) : viewMode === 'all' ? (
@@ -375,7 +375,7 @@ export function MyWordsWall({
                           onClick={() => onForgetWord(entry.word)}
                           aria-label={`Remove ${entry.word}`}
                           title="Remove word"
-                          className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/38 opacity-100 transition-all hover:bg-white/12 hover:text-white sm:opacity-0 sm:group-hover:opacity-100"
+                          className="flex h-7 w-7 pointer-coarse:h-11 pointer-coarse:w-11 pointer-coarse:opacity-100! shrink-0 cursor-pointer items-center justify-center rounded-full text-white/38 opacity-100 transition-all hover:bg-white/12 hover:text-white sm:opacity-0 sm:group-hover:opacity-100"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>

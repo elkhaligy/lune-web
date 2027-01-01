@@ -341,3 +341,83 @@ describe('provider config & fallback chain', () => {
     database.connection.close()
   })
 })
+
+describe('per-request provider timeout', () => {
+  it('shortens the configured timeout so the fallback can answer in time', async () => {
+    const seen: number[] = []
+    const repository = createTranslationModelRepository({
+      providers: [{ name: 'martllm', apiKey: 'k1', model: 'm1' }],
+      timeoutMs: 25_000,
+      onProviderFailure: () => {},
+      callProvider: async (_provider, _request, timeoutMs) => {
+        seen.push(timeoutMs)
+        throw new Error('down')
+      },
+    })
+    const request = { systemPrompt: 's', userPrompt: 'u', maxOutputTokens: 10 }
+
+    await repository.completeJsonAsync({ ...request, timeoutMs: 5_500 }, () => null)
+    await repository.completeJsonAsync({ ...request, timeoutMs: 60_000 }, () => null)
+
+    expect(seen).toEqual([5_500, 25_000])
+  })
+})
+
+describe('daily limit enforcement', () => {
+  const setUp = (content: string) => {
+    const database = openDatabase(':memory:')
+    const aiUsageRepository = createAiUsageRepository(database)
+    const callProvider = vi.fn(async (provider: AiProviderConfig) => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      return {
+        content,
+        provider: provider.name,
+        model: provider.model,
+        inputTokens: 300,
+        cachedInputTokens: 0,
+        outputTokens: 50,
+      }
+    })
+    const service = createWordLookupService({
+      wordLookupRepository: createWordLookupRepository(database),
+      aiUsageRepository,
+      translationModelRepository: createTranslationModelRepository({
+        providers: [{ name: 'martllm', apiKey: 'k1', model: 'm1' }],
+        timeoutMs: 5_000,
+        onProviderFailure: () => {},
+        callProvider,
+      }),
+      unitOfWork: database.unitOfWork,
+      budgetPolicy: { ...TEST_BUDGET, dailyTokensPerAddress: 2_000 },
+      clock: { nowMs: () => 1_770_000_000_000 },
+    })
+    const lookUp = (word: string) =>
+      service.lookupWordAsync({
+        word,
+        line: 'Sous la lune claire',
+        targetLanguage: 'en',
+        clientAddress: '10.0.0.5',
+      })
+    const used = () => aiUsageRepository.findWeightedTokens('2026-02-02', '__global__')
+    return { database, callProvider, lookUp, used }
+  }
+
+  it('stops simultaneous requests once their charges reach the limit', async () => {
+    const { database, callProvider, lookUp, used } = setUp('{"meaning":"moon"}')
+    const results = await Promise.all(['sous', 'la', 'lune', 'claire'].map(lookUp))
+
+    expect(callProvider).toHaveBeenCalledTimes(2)
+    expect(results.filter((result) => result.ok)).toHaveLength(2)
+    expect(used()).toBe(2 * 500)
+    database.connection.close()
+  })
+
+  it('counts tokens billed for a rejected answer', async () => {
+    const { database, lookUp, used } = setUp('not json')
+    const result = await lookUp('lune')
+
+    expect(result.ok).toBe(false)
+    expect(used()).toBe(500)
+    database.connection.close()
+  })
+})

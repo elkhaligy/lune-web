@@ -1,4 +1,8 @@
 import { create } from 'zustand'
+import { sampleImagePixels } from '@/devices/paletteDevice'
+import { playlistHue } from '@/models/playlist'
+import { rgbToCss } from '@/models/track'
+import { buildPaletteFromPixels } from '@/services/coverPaletteService'
 import { nowMs, startTimeout } from '@/devices/clockDevice'
 import type { AuthMode } from '@/models/auth'
 import type { PlaylistSummary, PlaylistTrack, PlaylistTrackMatch } from '@/models/playlist'
@@ -39,6 +43,8 @@ interface PlaylistsState {
     totalTracksCount: number
     nextTracksOffset: number | null
     activeTrackId: string | null
+    /** The colour of the playlist being looked at on the quiet stage. */
+    previewColor: string | null
   }
   uiState: {
     isOpen: boolean
@@ -58,6 +64,9 @@ interface PlaylistsState {
   open: (mode: AuthMode) => void
   close: () => void
   openDrawer: () => Promise<void>
+  /** Loads playlists for the quiet stage without opening the drawer. */
+  loadShelf: () => Promise<void>
+  previewPlaylist: (playlist: PlaylistSummary | null) => Promise<void>
   closeDrawer: () => void
   refreshPlaylists: () => Promise<void>
   loadMorePlaylists: () => Promise<void>
@@ -77,6 +86,7 @@ let currentMode: AuthMode | null = null
 let playlistsRequestId = 0
 let tracksRequestId = 0
 let scanEpoch = 0
+let previewId = 0
 let stopTrackWatch: (() => void) | null = null
 let stopScanTimer: (() => void) | null = null
 
@@ -271,6 +281,7 @@ export const playlistsBloc = create<PlaylistsState>((set, get) => {
       totalTracksCount: 0,
       nextTracksOffset: null,
       activeTrackId: null,
+      previewColor: null,
     },
     uiState: {
       isOpen: false,
@@ -324,6 +335,7 @@ export const playlistsBloc = create<PlaylistsState>((set, get) => {
           totalTracksCount: 0,
           nextTracksOffset: null,
           activeTrackId: null,
+          previewColor: null,
         },
         uiState: {
           isOpen: false,
@@ -351,6 +363,26 @@ export const playlistsBloc = create<PlaylistsState>((set, get) => {
       if (status === 'idle' || status === 'error' || status === 'needsReconnect') {
         await loadPlaylists(false)
       }
+    },
+
+    async loadShelf() {
+      if (get().uiState.status === 'idle') await loadPlaylists(false)
+    },
+
+    async previewPlaylist(playlist: PlaylistSummary | null) {
+      const ownId = ++previewId
+      const show = (previewColor: string | null) => {
+        if (ownId !== previewId) return
+        set((state) => ({ screenData: { ...state.screenData, previewColor } }))
+      }
+      if (!playlist) return show(null)
+      if (playlist.isLikedSongs) return show('rgb(160, 90, 216)')
+      const pixels = playlist.coverUrl ? await sampleImagePixels(playlist.coverUrl) : null
+      show(
+        pixels
+          ? rgbToCss(buildPaletteFromPixels(pixels)[0])
+          : `hsl(${playlistHue(playlist.name)}, 60%, 45%)`,
+      )
     },
 
     closeDrawer() {

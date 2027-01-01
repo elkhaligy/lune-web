@@ -8,12 +8,10 @@ import type {
   WordAnchor,
   WordOccurrence,
 } from '@/models/word'
-import { findTargetLanguage } from '@/repositories/authRepository'
+import { findAiEnabled, findTargetLanguage } from '@/repositories/authRepository'
 import {
   findPlayback,
   jumpToSongMoment,
-  pauseLivePlayback,
-  resumeLivePlayback,
   watchTrack,
 } from '@/repositories/playbackRepository'
 import {
@@ -60,7 +58,6 @@ interface WordsState {
     line: string,
     lineStartSeconds: number | null,
     anchor: WordAnchor,
-    pausesSong: boolean,
     songLanguage?: string,
     prevLine?: string,
     nextLine?: string,
@@ -163,7 +160,6 @@ export const wordsBloc = create<WordsState>((set, get) => ({
     line,
     lineStartSeconds,
     anchor,
-    pausesSong,
     songLanguage = '',
     prevLine = '',
     nextLine = '',
@@ -177,9 +173,6 @@ export const wordsBloc = create<WordsState>((set, get) => ({
     const now = nowMs()
 
     const live = findPlayback()
-    const alreadyPausedForLookup = get().screenData.activeLookup?.pausedSong ?? false
-    const shouldPauseNow = !alreadyPausedForLookup && pausesSong && live.isPlaying
-    const pausedSong = alreadyPausedForLookup || shouldPauseNow
     const track = live.track
 
     const occurrence: WordOccurrence = {
@@ -196,24 +189,20 @@ export const wordsBloc = create<WordsState>((set, get) => ({
 
     const saved = get().screenData.savedWords.find((entry) => entry.word === word)
 
-    // Open the word card & pause optimistically on frame 0 (never wait for Spotify HTTP).
-    if (shouldPauseNow) {
-      void pauseLivePlayback(now)
-    }
-
     const context = { line, prevLine, nextLine }
-    const hasContextMeaning = !saved && canExplainInContext(context)
+    // A saved word still asks again, so both answers show for this line.
+    const hasContextMeaning = canExplainInContext(context, findAiEnabled())
+    const isStoredOnly = Boolean(saved) && !hasContextMeaning
 
     const activeLookup: ActiveWordLookup = {
       word,
       occurrence,
       anchor,
-      pausedSong,
       quickMeaning: null,
       hasContextMeaning,
-      meaning: saved?.meaning ?? null,
+      meaning: isStoredOnly ? (saved?.meaning ?? null) : null,
       error: null,
-      isLoading: !saved,
+      isLoading: !isStoredOnly,
     }
 
     set((state) => ({
@@ -224,7 +213,7 @@ export const wordsBloc = create<WordsState>((set, get) => ({
       },
     }))
 
-    if (saved) return
+    if (isStoredOnly) return
 
     // Both answers are asked for at once; each shows as soon as it arrives.
     const update = (change: (current: ActiveWordLookup) => Partial<ActiveWordLookup>) => {
@@ -257,7 +246,8 @@ export const wordsBloc = create<WordsState>((set, get) => ({
           ? { ...result.data, error: null, isLoading: false }
           : {
               hasContextMeaning: false,
-              error: current.quickMeaning ? null : result.failure.message,
+              meaning: saved?.meaning ?? null,
+              error: saved || current.quickMeaning ? null : result.failure.message,
               isLoading: false,
             },
       )
@@ -267,7 +257,6 @@ export const wordsBloc = create<WordsState>((set, get) => ({
   },
 
   closeLookup() {
-    const pausedSong = get().screenData.activeLookup?.pausedSong ?? false
     lookupRequestId++
     set((state) => ({
       screenData: {
@@ -277,9 +266,6 @@ export const wordsBloc = create<WordsState>((set, get) => ({
         lookupSeenInSongsCount: 0,
       },
     }))
-    if (pausedSong) {
-      void resumeLivePlayback(nowMs())
-    }
   },
 
   toggleSaveActiveWord() {
@@ -339,14 +325,10 @@ export const wordsBloc = create<WordsState>((set, get) => ({
   },
 
   openWall() {
-    const pausedSong = get().screenData.activeLookup?.pausedSong ?? false
     set((state) => ({
       screenData: { ...state.screenData, activeLookup: null },
       uiState: { ...state.uiState, status: 'wallOpen', jumpError: null },
     }))
-    if (pausedSong) {
-      void resumeLivePlayback(nowMs())
-    }
   },
 
   closeWall() {

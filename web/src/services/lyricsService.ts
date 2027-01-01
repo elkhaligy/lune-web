@@ -57,12 +57,13 @@ export async function translateLyricsLines(
   lyrics: Lyrics,
   track?: Pick<Track, 'title' | 'artist'>,
   targetLanguage = TARGET_LANGUAGE,
+  useAi = true,
 ): Promise<Result<Lyrics>> {
   const texts = lyrics.lines.map((line) => line.text)
   const normalizedTarget = targetLanguage.trim().toLowerCase() || TARGET_LANGUAGE
 
   // Prefer context-aware backend translation when configured; seamlessly fall back to Google gtx.
-  if (hasTranslationBackend()) {
+  if (useAi && hasTranslationBackend()) {
     const backendResult = await translateSongWithBackend({
       title: track?.title ?? '',
       artist: track?.artist ?? '',

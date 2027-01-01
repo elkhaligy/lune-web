@@ -51,7 +51,7 @@ export const MobileBottomDock = memo(function MobileBottomDock({
             disabled={!isTimed}
             onClick={onToggleLoop}
             aria-label={isLooping ? 'Stop repeating line' : 'Repeat current line'}
-            className={`flex h-10 w-10 cursor-pointer items-center justify-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white/60 disabled:opacity-30 ${
+            className={`flex h-11 w-10 min-[360px]:w-11 cursor-pointer items-center justify-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white/60 disabled:opacity-30 ${
               isLooping
                 ? 'bg-white/20 text-white'
                 : 'text-white/70 hover:bg-white/10 hover:text-white'
@@ -64,7 +64,7 @@ export const MobileBottomDock = memo(function MobileBottomDock({
             type="button"
             onClick={onToggleTranslation}
             aria-label={showTranslation ? 'Hide English translation' : 'Show English translation'}
-            className={`flex h-10 w-10 cursor-pointer items-center justify-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white/60 ${
+            className={`flex h-11 w-10 min-[360px]:w-11 cursor-pointer items-center justify-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white/60 ${
               showTranslation
                 ? 'bg-white/20 text-white'
                 : 'text-white/70 hover:bg-white/10 hover:text-white'
@@ -81,7 +81,7 @@ export const MobileBottomDock = memo(function MobileBottomDock({
               type="button"
               onClick={onPrevious}
               aria-label="Previous song"
-              className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-white/85 outline-none transition-transform duration-150 hover:bg-white/10 hover:text-white active:scale-90 focus-visible:ring-2 focus-visible:ring-white/60"
+              className="flex h-11 w-10 min-[360px]:w-11 cursor-pointer items-center justify-center rounded-full text-white/85 outline-none transition-transform duration-150 hover:bg-white/10 hover:text-white active:scale-90 focus-visible:ring-2 focus-visible:ring-white/60"
             >
               <SkipBack className="h-[18px] w-[18px] fill-current" />
             </button>
@@ -90,7 +90,7 @@ export const MobileBottomDock = memo(function MobileBottomDock({
               type="button"
               onClick={onNext}
               aria-label="Next song"
-              className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-white/85 outline-none transition-transform duration-150 hover:bg-white/10 hover:text-white active:scale-90 focus-visible:ring-2 focus-visible:ring-white/60"
+              className="flex h-11 w-10 min-[360px]:w-11 cursor-pointer items-center justify-center rounded-full text-white/85 outline-none transition-transform duration-150 hover:bg-white/10 hover:text-white active:scale-90 focus-visible:ring-2 focus-visible:ring-white/60"
             >
               <SkipForward className="h-[18px] w-[18px] fill-current" />
             </button>

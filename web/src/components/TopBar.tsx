@@ -1,29 +1,32 @@
 import { memo } from 'react'
-import { ListMusic, LogOut, Star } from 'lucide-react'
+import { ListMusic, Star } from 'lucide-react'
+import { AccountAvatar } from '@/components/AccountAvatar'
 import { BrandMark } from '@/components/BrandMark'
 import { centerOfButton, type OverlayOrigin } from '@/components/panelGradient'
-import type { AuthMode } from '@/models/auth'
+import type { AccountUser, AuthMode } from '@/models/auth'
 
 interface TopBarProps {
   mode: AuthMode | null
+  user: AccountUser | null
   savedWordsCount: number
   trackKey: string
   hideOnMobile: boolean
   reducedMotion: boolean
   onOpenPlaylists: (origin: OverlayOrigin) => void
   onOpenWords: (origin: OverlayOrigin) => void
-  onDisconnect: () => void
+  onOpenAccount: () => void
 }
 
 export const TopBar = memo(function TopBar({
   mode,
+  user,
   savedWordsCount,
   trackKey,
   hideOnMobile,
   reducedMotion,
   onOpenPlaylists,
   onOpenWords,
-  onDisconnect,
+  onOpenAccount,
 }: TopBarProps) {
   return (
     <header
@@ -70,14 +73,14 @@ export const TopBar = memo(function TopBar({
 
         <button
           type="button"
-          onClick={onDisconnect}
-          aria-label={mode === 'demo' ? 'Connect Spotify' : 'Disconnect Spotify'}
-          title={mode === 'demo' ? 'Connect Spotify' : 'Disconnect Spotify'}
-          className="flex cursor-pointer items-center gap-2 rounded-full bg-white/8 px-3.5 py-2 text-sm font-medium text-white/75 backdrop-blur-md transition-colors duration-150 hover:bg-white/16 hover:text-white"
+          onClick={onOpenAccount}
+          aria-label="Account and settings"
+          title="Account and settings"
+          className="flex cursor-pointer items-center gap-2 rounded-full bg-white/8 py-1.5 pr-1.5 pl-1.5 text-sm font-medium text-white/85 backdrop-blur-md transition-colors duration-150 hover:bg-white/16 hover:text-white sm:pr-3.5"
         >
-          <LogOut className="h-4 w-4" />
-          <span className="hidden sm:inline">
-            {mode === 'demo' ? 'Connect Spotify' : 'Disconnect'}
+          <AccountAvatar user={user} sizeClass="h-6 w-6" />
+          <span className="hidden max-w-32 truncate sm:inline">
+            {user ? user.name.split(' ')[0] : 'Account'}
           </span>
         </button>
       </div>

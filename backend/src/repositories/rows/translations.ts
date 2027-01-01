@@ -54,6 +54,8 @@ export interface ModelCompletionRequestRow {
   readonly systemPrompt: string
   readonly userPrompt: string
   readonly maxOutputTokens: number
+  /** Per-provider limit, short enough for the fallback to answer before the app gives up. */
+  readonly timeoutMs?: number
 }
 
 export interface ModelCompletionRow {

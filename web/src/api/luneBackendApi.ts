@@ -32,7 +32,7 @@ export interface BackendHealth {
 const RAW_API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? ''
 const BACKEND_URL = RAW_API_URL.trim().replace(/\/+$/, '')
 
-const SONG_TIMEOUT_MS = 30_000
+const SONG_TIMEOUT_MS = 40_000
 const WORD_TIMEOUT_MS = 12_000
 const AUTH_TIMEOUT_MS = 10_000
 

@@ -3,7 +3,7 @@ import { nowMs } from '@/devices/clockDevice'
 import type { AuthMode } from '@/models/auth'
 import type { Lyrics, SingingState } from '@/models/lyrics'
 import type { Track } from '@/models/track'
-import { findTargetLanguage } from '@/repositories/authRepository'
+import { findAiEnabled, findTargetLanguage } from '@/repositories/authRepository'
 import { findDemoLyrics } from '@/repositories/demoRepository'
 import { findCachedLyrics, saveCachedLyrics } from '@/repositories/lyricsRepository'
 import {
@@ -86,7 +86,11 @@ export const lyricsBloc = create<LyricsState>((set, get) => {
     }))
   }
 
+  /** Only the newest translation may land, however fast the settings are flipped. */
+  let translationId = 0
+
   const translateTrack = async (track: Track, requestId: number) => {
+    const ownTranslationId = ++translationId
     const { lyrics } = get().screenData
     if (!lyrics) return
     const targetLanguage = findTargetLanguage()
@@ -95,8 +99,13 @@ export const lyricsBloc = create<LyricsState>((set, get) => {
       uiState: { ...state.uiState, isTranslating: true, translationError: null },
     }))
 
-    const translatedResult = await translateLyricsLines(lyrics, track, targetLanguage)
-    if (requestId !== activeRequestId) return
+    const translatedResult = await translateLyricsLines(
+      lyrics,
+      track,
+      targetLanguage,
+      findAiEnabled(),
+    )
+    if (requestId !== activeRequestId || ownTranslationId !== translationId) return
 
     if (!translatedResult.ok) {
       set((state) => ({
@@ -109,7 +118,10 @@ export const lyricsBloc = create<LyricsState>((set, get) => {
       return
     }
 
-    saveCachedLyrics(track.id, translatedResult.data, targetLanguage)
+    // Google is only a stand-in: leave it unsaved so the next play asks the AI again.
+    if (translatedResult.data.translationSource === 'ai') {
+      saveCachedLyrics(track.id, translatedResult.data, targetLanguage)
+    }
     set((state) => ({
       screenData: { ...state.screenData, lyrics: translatedResult.data },
       uiState: { ...state.uiState, isTranslating: false, translationError: null },
@@ -151,26 +163,38 @@ export const lyricsBloc = create<LyricsState>((set, get) => {
     const targetLanguage = findTargetLanguage()
     const cached = findCachedLyrics(track.id, targetLanguage)
     if (cached) {
+      const aiEnabled = findAiEnabled()
+      // Also upgrades Google translations that older versions saved.
+      const needsTranslation = !aiEnabled || cached.translationSource !== 'ai'
+      // With AI off, a saved AI translation must not show while Google answers.
+      const shown =
+        aiEnabled || cached.translationSource !== 'ai'
+          ? cached
+          : {
+              ...cached,
+              translationSource: undefined,
+              lines: cached.lines.map((line) => ({ ...line, translation: '' })),
+            }
       set((state) => ({
         screenData: {
           trackId: track.id,
-          lyrics: cached,
+          lyrics: shown,
           singing: EMPTY_SINGING,
-          isWordTimed: isWordTimed(cached),
+          isWordTimed: isWordTimed(shown),
           loopedLineIndex: null,
-          secondsPerSyllable: buildSecondsPerSyllable(cached),
+          secondsPerSyllable: buildSecondsPerSyllable(shown),
         },
         uiState: {
           ...state.uiState,
           status: 'loaded',
           error: null,
-          isTranslating: !cached.isTranslated,
+          isTranslating: needsTranslation,
           translationError: null,
           isManualScrolling: false,
         },
       }))
       syncWithPlayback(findPlayback())
-      if (!cached.isTranslated) {
+      if (needsTranslation) {
         await translateTrack(track, requestId)
       }
       return

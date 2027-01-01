@@ -11,11 +11,13 @@ import {
   X,
 } from 'lucide-react'
 import { buildPanelGradient, type OverlayOrigin } from '@/components/panelGradient'
-import type {
-  PlaylistSummary,
-  PlaylistTrack,
-  PlaylistTrackMatch,
-  TextHighlightSpan,
+import {
+  type PlaylistSummary,
+  type PlaylistTrack,
+  type PlaylistTrackMatch,
+  type TextHighlightSpan,
+  playlistHue,
+  playlistInitials,
 } from '@/models/playlist'
 import { containsArabic, isRightToLeftText } from '@/models/textScript'
 import type { CoverPalette } from '@/models/track'
@@ -141,7 +143,7 @@ function FadeCoverImage({
   )
 }
 
-function PlaylistArt({
+export function PlaylistArt({
   playlist,
   reducedMotion,
   sizeClass = 'h-12 w-12',
@@ -173,11 +175,18 @@ function PlaylistArt({
       </div>
     )
   }
+  const hue = playlistHue(playlist.name)
   return (
     <div
-      className={`${sizeClass} flex shrink-0 items-center justify-center rounded-xl bg-white/10 text-white/55 ring-1 ring-white/12`}
+      aria-hidden="true"
+      className={`${sizeClass} @container flex shrink-0 items-center justify-center rounded-xl ring-1 ring-white/12`}
+      style={{
+        background: `linear-gradient(150deg, hsl(${hue} 65% 58%), hsl(${(hue + 40) % 360} 60% 30%))`,
+      }}
     >
-      <ListMusic className="h-5 w-5" />
+      <span className="font-display text-[34cqw] text-white/95">
+        {playlistInitials(playlist.name)}
+      </span>
     </div>
   )
 }
@@ -297,7 +306,7 @@ export function PlaylistsWall({
         aria-modal={isOpen}
         aria-label={selectedPlaylist ? selectedPlaylist.name : 'Spotify playlists'}
         onClick={(event) => event.stopPropagation()}
-        className="lune-animated flex h-[min(600px,calc(100vh-92px))] w-full max-w-[540px] flex-col rounded-[22px] p-5 text-white shadow-[0_28px_80px_rgba(0,0,0,0.68)] backdrop-blur-3xl backdrop-saturate-150"
+        className="lune-animated flex h-[calc(100dvh-92px)] lg:h-[min(600px,calc(100dvh-92px))] w-full max-w-[540px] flex-col rounded-[22px] p-5 text-white shadow-[0_28px_80px_rgba(0,0,0,0.68)] backdrop-blur-3xl backdrop-saturate-150"
         style={{
           background: buildPanelGradient(palette),
           opacity: isOpen ? 1 : 0,
@@ -321,7 +330,7 @@ export function PlaylistsWall({
                 type="button"
                 onClick={onBackToPlaylists}
                 aria-label="Back to playlists"
-                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/8 text-white/85 transition-colors hover:bg-white/18 hover:text-white"
+                className="flex h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/8 text-white/85 transition-colors hover:bg-white/18 hover:text-white"
               >
                 <ArrowLeft className="h-4 w-4" />
               </button>
@@ -370,7 +379,7 @@ export function PlaylistsWall({
                 onClick={onRefresh}
                 aria-label="Refresh playlists"
                 title="Refresh playlists"
-                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white/8 text-white/75 transition-colors hover:bg-white/18 hover:text-white"
+                className="flex h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11 cursor-pointer items-center justify-center rounded-full bg-white/8 text-white/75 transition-colors hover:bg-white/18 hover:text-white"
               >
                 <RefreshCw className="h-4 w-4" />
               </button>
@@ -381,7 +390,7 @@ export function PlaylistsWall({
               onClick={onClose}
               aria-label="Close playlists"
               title="Back to the song"
-              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white/8 text-white/80 transition-colors hover:bg-white/18 hover:text-white"
+              className="flex h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11 cursor-pointer items-center justify-center rounded-full bg-white/8 text-white/80 transition-colors hover:bg-white/18 hover:text-white"
             >
               <X className="h-5 w-5" />
             </button>
@@ -421,7 +430,7 @@ export function PlaylistsWall({
               onChange={(event) => onFilterChange(event.target.value)}
               placeholder="Filter playlists…"
               aria-label="Filter playlists"
-              className="h-10 w-full rounded-full bg-white/[0.07] pr-9 pl-10 text-sm text-white placeholder-white/45 outline-none transition-colors focus:bg-white/[0.12]"
+              className="h-10 w-full rounded-full bg-white/[0.07] pr-9 pl-10 text-sm pointer-coarse:text-base text-white placeholder-white/45 outline-none transition-colors focus:bg-white/[0.12]"
             />
             {filterQuery && (
               <button
@@ -458,7 +467,7 @@ export function PlaylistsWall({
                 }}
                 placeholder="Search songs…"
                 aria-label="Search songs in playlist"
-                className={`h-10 w-full rounded-full bg-white/[0.07] pl-10 text-sm text-white placeholder-white/45 outline-none transition-colors focus:bg-white/[0.12] ${
+                className={`h-10 w-full rounded-full bg-white/[0.07] pl-10 text-sm pointer-coarse:text-base text-white placeholder-white/45 outline-none transition-colors focus:bg-white/[0.12] ${
                   hasTrackSearch ? 'pr-24' : 'pr-4'
                 } ${isTrackQueryRtl ? 'text-left tracking-normal' : ''}`}
               />

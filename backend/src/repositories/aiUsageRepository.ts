@@ -33,6 +33,18 @@ export function createAiUsageRepository(database: Database) {
         })
         .run()
     },
+
+    /** Swaps an up-front estimate for what the call really used. */
+    adjustUsage(day: string, bucket: string, deltaTokens: number, nowMs: number): void {
+      database.orm
+        .update(aiUsage)
+        .set({
+          weightedTokens: sql`${aiUsage.weightedTokens} + ${deltaTokens}`,
+          updatedAt: nowMs,
+        })
+        .where(and(eq(aiUsage.day, day), eq(aiUsage.bucket, bucket)))
+        .run()
+    },
   }
 }
 

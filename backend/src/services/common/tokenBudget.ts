@@ -24,3 +24,12 @@ export function computeWeightedTokens(
     uncachedInput + discountedCached + Math.max(0, outputTokens) * outputTokenWeight,
   )
 }
+
+/** Charged before the call, so requests sent together cannot all slip under the limit. */
+export function estimateWeightedTokens(
+  prompt: string,
+  maxOutputTokens: number,
+  outputTokenWeight: number,
+): number {
+  return Math.ceil(prompt.length / 3) + maxOutputTokens * outputTokenWeight
+}

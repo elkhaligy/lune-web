@@ -5,6 +5,7 @@ import { lyricsBloc } from '@/blocs/lyricsBloc'
 import { playbackBloc } from '@/blocs/playbackBloc'
 import { playlistsBloc } from '@/blocs/playlistsBloc'
 import { wordsBloc } from '@/blocs/wordsBloc'
+import { AccountMenu } from '@/components/AccountMenu'
 import { CoverArt } from '@/components/CoverArt'
 import { LineControls } from '@/components/LineControls'
 import { LiquidBackground } from '@/components/LiquidBackground'
@@ -18,9 +19,10 @@ import { PlaylistsWall } from '@/components/PlaylistsWall'
 import { SeekBar } from '@/components/SeekBar'
 import { SongControls } from '@/components/SongControls'
 import { SpotifyConnectionStage } from '@/components/SpotifyConnectionStage'
+import { StageBackdrop } from '@/components/StageBackdrop'
 import { TopBar } from '@/components/TopBar'
 import { WordCard } from '@/components/WordCard'
-import type { AuthMode } from '@/models/auth'
+import type { AccountUser } from '@/models/auth'
 import type { PlaylistSummary, PlaylistTrack } from '@/models/playlist'
 import type { CoverPalette, Track } from '@/models/track'
 import { containsArabic, isRightToLeftText } from '@/models/textScript'
@@ -52,24 +54,24 @@ function PlaybackSeekSection() {
  */
 function MobileVinylHeaderSection({
   track,
-  mode,
+  user,
   isPlaying,
   savedWordsCount,
   reducedMotion,
   onOpenCover,
   onOpenPlaylists,
   onOpenWords,
-  onDisconnect,
+  onOpenAccount,
 }: {
   track: Track
-  mode: AuthMode | null
+  user: AccountUser | null
   isPlaying: boolean
   savedWordsCount: number
   reducedMotion: boolean
   onOpenCover: () => void
   onOpenPlaylists: (origin: OverlayOrigin) => void
   onOpenWords: (origin: OverlayOrigin) => void
-  onDisconnect: () => void
+  onOpenAccount: () => void
 }) {
   const positionSeconds = useStore(playbackBloc, (state) => state.screenData.positionSeconds)
   const durationSeconds = useStore(playbackBloc, (state) => state.screenData.durationSeconds)
@@ -80,7 +82,7 @@ function MobileVinylHeaderSection({
   return (
     <MobileVinylHeader
       track={track}
-      mode={mode}
+      user={user}
       isPlaying={isPlaying}
       positionSeconds={positionSeconds}
       durationSeconds={durationSeconds}
@@ -90,7 +92,7 @@ function MobileVinylHeaderSection({
       onOpenCover={onOpenCover}
       onOpenPlaylists={onOpenPlaylists}
       onOpenWords={onOpenWords}
-      onDisconnect={onDisconnect}
+      onOpenAccount={onOpenAccount}
     />
   )
 }
@@ -296,7 +298,6 @@ function LyricsSection({
       line: string,
       lineStartSeconds: number | null,
       anchor: WordAnchor,
-      pausesSong: boolean,
       prevLine?: string,
       nextLine?: string,
     ) =>
@@ -305,7 +306,6 @@ function LyricsSection({
         line,
         lineStartSeconds,
         anchor,
-        pausesSong,
         songLanguage,
         prevLine,
         nextLine,
@@ -340,6 +340,60 @@ function LyricsSection({
 }
 
 /**
+ * Isolated Type 3 slice for the quiet stage: loads playlists so one tap starts music.
+ */
+function ConnectionStageSection({
+  status,
+  reducedMotion,
+  onOpenPlaylists,
+}: {
+  status: 'idle' | 'noDevice'
+  reducedMotion: boolean
+  onOpenPlaylists: (origin: OverlayOrigin) => void
+}) {
+  const playlists = useStore(playlistsBloc, (state) => state.screenData.playlists)
+  const playingUri = useStore(playlistsBloc, (state) => state.uiState.playingUri)
+  const playError = useStore(playlistsBloc, (state) => state.uiState.playError)
+  const loadShelf = useStore(playlistsBloc, (state) => state.loadShelf)
+  const playPlaylist = useStore(playlistsBloc, (state) => state.playPlaylist)
+  const previewPlaylist = useStore(playlistsBloc, (state) => state.previewPlaylist)
+  const handlePreview = useCallback(
+    (playlist: PlaylistSummary | null) => void previewPlaylist(playlist),
+    [previewPlaylist],
+  )
+
+  useEffect(() => {
+    if (status === 'noDevice') void loadShelf()
+  }, [status, loadShelf])
+
+  const handlePlay = useCallback(
+    (playlist: PlaylistSummary) => void playPlaylist(playlist),
+    [playPlaylist],
+  )
+
+  return (
+    <SpotifyConnectionStage
+      status={status}
+      reducedMotion={reducedMotion}
+      onOpenPlaylists={onOpenPlaylists}
+      playlists={playlists}
+      playingUri={playingUri}
+      playError={playError}
+      onPlayPlaylist={handlePlay}
+      onPreviewPlaylist={handlePreview}
+    />
+  )
+}
+
+/**
+ * Isolated Type 3 slice so hovering a playlist only redraws the sky behind it.
+ */
+function StageBackdropSection({ reducedMotion }: { reducedMotion: boolean }) {
+  const color = useStore(playlistsBloc, (state) => state.screenData.previewColor)
+  return <StageBackdrop color={color} reducedMotion={reducedMotion} />
+}
+
+/**
  * Type 1 main screen: emits user events to blocs and draws the state they emit.
  * Desktop (`lg:`) shows the classic 2-column cover + lyrics split; mobile (`< lg`)
  * shows the Rising Vinyl Moon header + hero lyrics + equal-height Liquid Glass Split dock.
@@ -348,6 +402,16 @@ export function PlayerScreen() {
   const mode = useStore(authBloc, (state) => state.screenData.mode)
   const targetLanguage = useStore(authBloc, (state) => state.screenData.targetLanguage)
   const disconnect = useStore(authBloc, (state) => state.disconnect)
+  const accountUser = useStore(authBloc, (state) => state.screenData.accountUser)
+  const canSignIn = useStore(authBloc, (state) => state.screenData.googleAuthAvailable)
+  const isSigningIn = useStore(authBloc, (state) => state.uiState.isGoogleSigningIn)
+  const authError = useStore(authBloc, (state) => state.uiState.error)
+  const signInWithGoogle = useStore(authBloc, (state) => state.signInWithGoogle)
+  const signOutGoogleAccount = useStore(authBloc, (state) => state.signOutGoogleAccount)
+  const setTargetLanguage = useStore(authBloc, (state) => state.setTargetLanguage)
+  const aiEnabled = useStore(authBloc, (state) => state.screenData.aiEnabled)
+  const canUseAi = useStore(authBloc, (state) => state.screenData.canUseAi)
+  const setAiEnabled = useStore(authBloc, (state) => state.setAiEnabled)
 
   const activeTrack = useStore(playbackBloc, (state) => state.screenData.track)
   const isPlaying = useStore(playbackBloc, (state) => state.screenData.isPlaying)
@@ -396,6 +460,7 @@ export function PlayerScreen() {
   const openPlaylists = useStore(playlistsBloc, (state) => state.openDrawer)
 
   const [isMobileCoverOpen, setIsMobileCoverOpen] = useState(false)
+  const [isAccountOpen, setIsAccountOpen] = useState(false)
   const [playlistsOrigin, setPlaylistsOrigin] = useState<OverlayOrigin | null>(null)
   const [wordsOrigin, setWordsOrigin] = useState<OverlayOrigin | null>(null)
 
@@ -436,6 +501,22 @@ export function PlayerScreen() {
     },
     [openWall],
   )
+  const handleOpenAccount = useCallback(() => setIsAccountOpen(true), [])
+  const handleCloseAccount = useCallback(() => setIsAccountOpen(false), [])
+  const handleLanguageChange = useCallback(
+    (language: string) => {
+      setTargetLanguage(language)
+      void lyricsBloc.getState().retryTranslation()
+    },
+    [setTargetLanguage],
+  )
+  const handleAiChange = useCallback(
+    (enabled: boolean) => {
+      setAiEnabled(enabled)
+      void lyricsBloc.getState().retryTranslation()
+    },
+    [setAiEnabled],
+  )
   const handleJumpToOccurrence = useCallback(
     (occurrence: WordOccurrence, key: string) => void jumpToOccurrence(occurrence, key),
     [jumpToOccurrence],
@@ -459,29 +540,31 @@ export function PlayerScreen() {
       onClick={activeLookup ? closeLookup : undefined}
     >
       <LiquidBackground palette={palette} reducedMotion={reducedMotion} />
+      {playbackStatus === 'noDevice' && <StageBackdropSection reducedMotion={reducedMotion} />}
 
       <TopBar
         mode={mode}
+        user={accountUser}
         savedWordsCount={savedWords.length}
         trackKey={activeTrack?.id ?? ''}
         hideOnMobile={isReady}
         reducedMotion={reducedMotion}
         onOpenPlaylists={handleOpenPlaylists}
         onOpenWords={handleOpenWords}
-        onDisconnect={disconnect}
+        onOpenAccount={handleOpenAccount}
       />
 
       {isReady && (
         <MobileVinylHeaderSection
           track={activeTrack}
-          mode={mode}
+          user={accountUser}
           isPlaying={isPlaying}
           savedWordsCount={savedWords.length}
           reducedMotion={reducedMotion}
           onOpenCover={handleOpenCover}
           onOpenPlaylists={handleOpenPlaylists}
           onOpenWords={handleOpenWords}
-          onDisconnect={disconnect}
+          onOpenAccount={handleOpenAccount}
         />
       )}
 
@@ -514,7 +597,7 @@ export function PlayerScreen() {
       >
         <main className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col lg:flex-row lg:items-center lg:gap-12 lg:px-10 lg:pb-6">
           {playbackStatus === 'noDevice' || playbackStatus === 'idle' ? (
-            <SpotifyConnectionStage
+            <ConnectionStageSection
               status={playbackStatus}
               reducedMotion={reducedMotion}
               onOpenPlaylists={handleOpenPlaylists}
@@ -657,8 +740,29 @@ export function PlayerScreen() {
           seenInSongsCount={lookupSeenInSongsCount}
           savedCount={savedWords.length}
           palette={palette}
+          reducedMotion={reducedMotion}
           onToggleSave={toggleSaveActiveWord}
           onClose={closeLookup}
+        />
+      )}
+
+      {isAccountOpen && (
+        <AccountMenu
+          user={accountUser}
+          mode={mode}
+          targetLanguage={targetLanguage}
+          canSignIn={canSignIn}
+          canUseAi={canUseAi}
+          aiEnabled={aiEnabled}
+          onAiChange={handleAiChange}
+          isSigningIn={isSigningIn}
+          error={authError}
+          reducedMotion={reducedMotion}
+          onLanguageChange={handleLanguageChange}
+          onSignIn={() => void signInWithGoogle()}
+          onSignOut={() => void signOutGoogleAccount()}
+          onDisconnect={disconnect}
+          onClose={handleCloseAccount}
         />
       )}
 

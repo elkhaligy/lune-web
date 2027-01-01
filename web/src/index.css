@@ -32,6 +32,7 @@
     color: #ffffff;
     font-family: "Plus Jakarta Sans", "Jakarta", "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
     overflow: hidden;
+    overscroll-behavior: none;
   }
 }
 
@@ -337,7 +338,8 @@
 .lune-word-card {
   left: 16px;
   right: 16px;
-  bottom: max(18px, env(safe-area-inset-bottom));
+  /* Sits above the 56px dock so play/pause stays reachable. */
+  bottom: calc(max(20px, env(safe-area-inset-bottom)) + 68px);
   margin-inline: auto;
   width: auto;
   max-width: 360px;
@@ -349,15 +351,57 @@
     right: auto;
     bottom: auto;
     margin-inline: 0;
-    width: 238px;
-    max-width: 238px;
+    width: 264px;
+    max-width: 264px;
     left: 0;
     top: 0;
     /* `translate` places the card, so it can glide to the next word on the GPU. */
-    translate: calc(clamp(132px, var(--card-x), 100vw - 132px) - 50%)
-      calc(clamp(275px, var(--card-y), 100vh - 24px) - 100%);
+    translate: calc(clamp(144px, var(--card-x), 100vw - 144px) - 50%)
+      calc(clamp(355px, var(--card-y), 100vh - 24px) - 100%);
     transition: translate 260ms cubic-bezier(0.2, 0.9, 0.2, 1);
     animation: lune-card-in 220ms cubic-bezier(0.2, 0.9, 0.2, 1);
+  }
+  /* `--card-y` is just above the word, so drop past the word's own height. */
+  .lune-word-card.lune-word-card-below {
+    translate: calc(clamp(144px, var(--card-x), 100vw - 144px) - 50%)
+      min(calc(var(--card-y) + 62px), calc(100vh - 100% - 12px));
+  }
+}
+
+/* Landscape phones are too short to keep the card above the dock. */
+@media (max-width: 1023px) and (max-height: 500px) {
+  .lune-word-card {
+    bottom: 8px;
+  }
+}
+
+/* AI touches: gradient lettering and placeholder lines that shimmer while it thinks. */
+.lune-ai-text {
+  background: linear-gradient(90deg, #c4b5fd, #f0abfc, #7dd3fc, #c4b5fd) 0 0 / 200% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+.lune-ai-thinking,
+.lune-ai-line {
+  animation: lune-ai-sweep 1.6s linear infinite;
+}
+.lune-ai-line {
+  height: 9px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffffff14, #c4b5fd66, #7dd3fc55, #ffffff14) 0 0 / 200% 100%;
+}
+@keyframes lune-ai-sweep {
+  to { background-position: -200% 0; }
+}
+@keyframes lune-ai-reveal {
+  0% { opacity: 0; filter: blur(8px); transform: translate3d(0, 4px, 0); }
+  100% { opacity: 1; filter: blur(0); transform: translate3d(0, 0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lune-ai-thinking,
+  .lune-ai-line {
+    animation: none;
   }
 }
 

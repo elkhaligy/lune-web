@@ -16,6 +16,7 @@ import {
   type AccountUser,
   type OnboardingStage,
 } from '@/models/auth'
+import { SpotifySafety } from '@/components/SpotifySafety'
 import { APP_MOTION } from '@/theme/tokens'
 
 const SPOTIFY_DASHBOARD_URL = 'https://developer.spotify.com/dashboard'
@@ -381,7 +382,7 @@ export function SpotifySetupCard({
             <button
               type="button"
               onClick={onContinueWithoutAccount}
-              className="mt-4 cursor-pointer text-xs font-semibold text-white/55 transition-colors hover:text-white/85"
+              className="mt-2 cursor-pointer px-4 py-3 text-xs font-semibold text-white/55 transition-colors hover:text-white/85"
             >
               Continue without an account
             </button>
@@ -449,6 +450,7 @@ export function SpotifySetupCard({
                 Try demo
               </button>
             </div>
+            <SpotifySafety reducedMotion={reducedMotion} className="mt-4" />
           </div>
         ) : (
           /* Stage 2A: First-time Spotify setup — all 3 steps upfront with live checkmarks */
@@ -674,6 +676,7 @@ export function SpotifySetupCard({
                 Try demo
               </button>
             </div>
+            <SpotifySafety reducedMotion={reducedMotion} className="mt-4" />
           </form>
         )}
       </main>

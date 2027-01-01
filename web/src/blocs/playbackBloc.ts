@@ -219,6 +219,12 @@ export const playbackBloc = create<PlaybackState>((set, get) => {
       return
     }
     toldAboutLimit = false
+    // Spotify answered: with nothing playing, stop showing "connecting".
+    if (get().uiState.status === 'idle') {
+      set((state) => ({
+        uiState: { ...state.uiState, status: deriveStatus(findPlayback()) },
+      }))
+    }
   }
 
   return {

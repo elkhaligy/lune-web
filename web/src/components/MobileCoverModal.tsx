@@ -47,7 +47,7 @@ export function MobileCoverModal({
         type="button"
         onClick={onClose}
         aria-label="Close album cover"
-        className="absolute top-5 right-5 flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/20 hover:text-white"
+        className="absolute top-5 right-5 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/20 hover:text-white"
       >
         <X className="h-5 w-5" />
       </button>
@@ -62,16 +62,18 @@ export function MobileCoverModal({
             : 'transform 360ms cubic-bezier(0.2, 0.9, 0.2, 1)',
         }}
       >
-        <CoverArt
-          coverUrl={track?.coverUrl ?? ''}
-          trackKey={track?.id ?? ''}
-          title={track?.title ?? ''}
-          isPlaying={isPlaying}
-          volume={volume}
-          showVolumeRing={showVolumeRing}
-          reducedMotion={reducedMotion}
-          onVolumeChange={onVolumeChange}
-        />
+        <div className="flex w-full max-w-[min(300px,calc(100dvh-230px))] justify-center">
+          <CoverArt
+            coverUrl={track?.coverUrl ?? ''}
+            trackKey={track?.id ?? ''}
+            title={track?.title ?? ''}
+            isPlaying={isPlaying}
+            volume={volume}
+            showVolumeRing={showVolumeRing}
+            reducedMotion={reducedMotion}
+            onVolumeChange={onVolumeChange}
+          />
+        </div>
 
         <div className="w-full text-center">
           <p
@@ -92,7 +94,7 @@ export function MobileCoverModal({
 
         <div className="w-full">{seekSlot}</div>
 
-        <p className="text-xs text-white/45">Drag up or down on cover for volume</p>
+        <p className="text-xs text-white/45 [@media(max-height:500px)]:hidden">Drag up or down on cover for volume</p>
       </div>
     </div>
   )

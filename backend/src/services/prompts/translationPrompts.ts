@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { LookupWordInput, TranslateSongInput } from '../inputs/translations.ts'
 
 export const SONG_PROMPT_VERSION = 1
-export const WORD_PROMPT_VERSION = 1
+export const WORD_PROMPT_VERSION = 2
 
 const LETTER_REGEX = /\p{L}/u
 
@@ -74,6 +74,7 @@ export function buildWordLookupPrompts(
     'You are a concise dictionary and idiom assistant for language learners reading song lyrics.',
     `Explain what the tapped word means IN THIS SPECIFIC LYRIC LINE, in "${target}".`,
     'Rules:',
+    '- First check whether the word is part of a multi-word idiom or expression in the line. If it is, give the meaning of the whole expression and quote the expression in "note".',
     '- "meaning": short, clear meaning in context (2 to 8 words). Capture idioms, slang, dialect, or verb tense accurately.',
     '- "lemma": base dictionary form (e.g. infinitive verb or singular noun), or "" if already in base form.',
     '- "partOfSpeech": short label (e.g. "verb", "noun", "adjective", "expression", "slang"), or "".',
