@@ -10,6 +10,23 @@ A Spotify client for learning any language from songs: synced lyrics with Englis
 
 </div>
 
+## ✨ AI that understands the line
+
+<div align="center">
+
+<img src="docs/ai.gif" width="420" alt="A word from an invented line: its plain meaning, then the AI's meaning in that line">
+
+</div>
+
+| Feature | What you get |
+| --- | --- |
+| **Word in context** | Right-click or long-press a word: plain translation and AI meaning together, idioms included |
+| **Whole-song translation** | Every line translated with the rest of the song in view, labelled "Translated by AI" |
+| **Six languages** | English, Arabic, French, Spanish, German and Russian |
+| **AI switch** | Turn it off to compare with Google Translate |
+| **Provider fallback** | OpenAI-compatible providers tried in order; Google Translate if all fail |
+| **Cost control** | Translations cached for everyone, with per-user and site-wide daily token limits |
+
 ## Architecture
 
 A layered BLoC design on React and Zustand: the screen sends events, a bloc runs them and hands back new state.
@@ -62,8 +79,11 @@ npm run dev
 # Backend (optional — frontend falls back to Google Translate when VITE_API_URL is unset)
 cd backend
 npm install
-cp .env.example .env   # add AI_API_KEY (e.g. Google AI Studio free tier) + optional fallbacks
+cp .env.example .env   # add your keys to AI_PROVIDERS_JSON
 npm run dev
+
+# Then point the frontend at it
+echo 'VITE_API_URL=http://127.0.0.1:3000' > ../web/.env.local
 ```
 
 Open `http://127.0.0.1:5173`. Connect your Spotify Developer app (redirect URI `http://127.0.0.1:5173/callback`) or click **Try demo song**.
@@ -79,5 +99,5 @@ cd backend && npm run typecheck && npm test
 
 - **Backend sync & session storage**: lightweight backend (`backend/`) to store encrypted Spotify refresh tokens and sync saved words across devices.
 - **Sync to Cahier de français**: push saved lyric vocabulary directly into [Cahier de français](https://github.com/elkhaligy/french-practice) for listening, speaking, writing drills, and spaced repetition instead of duplicating flashcards in Lune.
-- **Context-aware definitions & grammar**: backend-cached word lookup using the full lyric line to show contextual meaning (including idioms), base lemma, part of speech, and gender.
+- **Grammar details**: gender and verb forms on the word card.
 
